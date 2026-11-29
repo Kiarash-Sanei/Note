@@ -2152,6 +2152,2451 @@ The correct repair blocks \emph{all} \texttt{n > 16}, retains the source-length 
 
 \newpage
 %=================================================
+\section{OS Security, Isolation, and Sandboxing}
+%=================================================
+
+\subsection{Session Outline}
+
+Session~8 covered finding bugs, explaining root causes, and writing patches. This session assumes a bug is still exploitable and asks how much damage a compromised process can do --- the question of \textbf{confinement}.
+\begin{itemize}
+  \item \textbf{Part 1:} \texttt{setuid}, saved IDs, and privilege reduction.
+  \item \textbf{Part 2:} TOCTOU and object-based enforcement.
+  \item \textbf{Part 3:} \texttt{seccomp}, \texttt{ptrace}, and brokered access.
+  \item \textbf{Part 4:} Containers, virtual machines, SFI, and WebAssembly.
+\end{itemize}
+
+Session 8 was about \emph{removing} bugs. Session 9 asks the complementary question:
+\emph{assume a bug is still there and gets exploited --- how much damage can the attacker do?}
+The answer is decided by \textbf{confinement}: what credentials, handles, system calls and
+resources the compromised component still has.
+
+\subsection{Running Example: An Untrusted File Converter}
+
+Assume a memory bug lets an attacker control the parser process.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\hline
+\textbf{Task}   & Read one approved input and produce one output. \\
+\textbf{Threat} & Malicious input can compromise the parser. \\
+\textbf{Goal}   & Protect private files and other processes \emph{after} compromise. \\
+\textbf{Policy} & Limit credentials, handles, system calls, and resource use. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Confinement limits what a compromised component can do. The memory bug \textbf{still needs a repair}. Sandboxing is damage control, not a fix.}
+
+\paragraph{Example: Concrete picture.}
+Think of a PDF-to-PNG converter used by a web service. A crafted PDF triggers a heap overflow and
+the attacker gets code execution \emph{inside} the converter. Without confinement the attacker has
+everything the converter's user has: they can read \texttt{\~{}/.ssh/id\_rsa}, open network
+connections, or \texttt{ptrace} other processes of the same user. With good confinement the
+compromised converter can only read \emph{this} PDF and write \emph{this} PNG --- the exploit
+succeeds but achieves almost nothing.
+\smallskip
+
+\subsection{Part 1 --- UNIX Credentials and Privilege Reduction}
+
+\subsubsection{Linux real, effective, and saved UIDs}
+
+Every Linux process carries three user IDs:
+\begin{itemize}
+  \item \textbf{Real UID (R):} who started the process (the invoking identity).
+  \item \textbf{Effective UID (E):} the \emph{active} credential --- the kernel uses it for permission checks.
+  \item \textbf{Saved UID (S):} a stored value the process is allowed to switch \emph{back} to (a restoration value).
+\end{itemize}
+
+Assume a root-owned \texttt{setuid} executable with mode \texttt{4755}
+(the leading \texttt{4} is the setuid bit; \texttt{755} = \texttt{rwxr-xr-x}).
+When a user runs it, the process's effective UID becomes the \emph{file owner} (root = 0).
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lccc@{}}
+\hline
+\textbf{State} & \textbf{Real UID} & \textbf{Effective UID} & \textbf{Saved UID}\\
+\hline
+Alice's shell                    & 1000 & 1000 & 1000 \\
+After setuid-root execution      & 1000 & 0    & 0    \\
+Temporary effective-UID drop     & 1000 & 1000 & 0    \\
+All three UIDs reduced           & 1000 & 1000 & 1000 \\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Example: Classic setuid program: \texttt{passwd}.}
+\texttt{/usr/bin/passwd} is owned by root with the setuid bit set, because it must write
+\texttt{/etc/shadow}, which ordinary users cannot write. When Alice (UID 1000) runs it, the
+process has $R=1000$ (so the program knows \emph{who} is asking) and $E=0$ (so the kernel lets it
+write \texttt{/etc/shadow}). This is exactly the row ``After setuid-root execution''.
+\smallskip
+
+\subsubsection{A temporary drop leaves a restoration path}
+
+\begin{lstlisting}[language=C]
+/* R=1000, E=0, S=0 */
+check(setresuid(-1, 1000, -1));
+/* R=1000, E=1000, S=0 */
+
+check(setresuid(-1, 0, -1));
+/* E=0 again */
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Real UID:} the invoking identity in this example.
+  \item \textbf{Effective UID:} changes the active credential.
+  \item \textbf{Saved UID:} retains a permitted restoration value.
+\end{itemize}
+(\texttt{setresuid(r, e, s)} sets the three IDs; \texttt{-1} means ``leave unchanged''.)
+
+\callout{A compromised process can use a retained restoration path. Temporary reduction \textbf{cannot confine hostile code by itself}.}
+
+\textbf{Why:} the temporary drop only changes $E$. Since $S=0$ is still root, the kernel allows the
+process to set $E$ back to 0. If the attacker gets code execution \emph{after} the drop, the
+attacker's shellcode simply calls \texttt{setresuid(-1, 0, -1)} and is root again. A temporary
+drop is useful against \emph{accidental} misuse (e.g.\ to make one \texttt{open()} run with the
+user's rights), not against an attacker who controls the process.
+
+\subsubsection{A permanent drop covers more than one UID}
+
+Trusted setup finishes \emph{before} the process handles untrusted input. Then:
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\hline
+\textbf{Groups}       & Reduce supplementary groups and real/effective/saved GIDs. \\
+\textbf{UIDs}         & Set all three UIDs to the intended unprivileged identity. \\
+\textbf{Authority}    & Remove unneeded capabilities and inherited descriptors. \\
+\textbf{Verification} & Check every return and verify the resulting credentials. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Failure to reach the intended state must \textbf{stop the worker}. UID reduction alone does \textbf{not} revoke every resource handle.}
+
+\begin{lstlisting}[language=C]
+/* Order matters: drop groups/GIDs FIRST, while still root.
+   After the UID drop we would no longer be allowed to change them. */
+if (setgroups(0, NULL) != 0)            fail_stop();
+if (setresgid(gid, gid, gid) != 0)      fail_stop();
+if (setresuid(uid, uid, uid) != 0)      fail_stop();
+
+/* Verify: try to regain root -- this MUST fail. */
+if (setresuid(-1, 0, -1) == 0)          fail_stop();
+uid_t r, e, s;  getresuid(&r, &e, &s);
+if (r != uid || e != uid || s != uid)   fail_stop();
+\end{lstlisting}
+
+Points worth remembering for the exam:
+\begin{itemize}
+  \item \textbf{Order:} groups/GIDs before UIDs --- once you are no longer root you cannot drop the root group.
+  \item \textbf{Check every return value:} if \texttt{setresuid} fails (e.g.\ resource limits) and the code ignores it, the worker keeps running as root (``fail open''). The rule is \emph{fail-stop}.
+  \item \textbf{Descriptors are not affected by UID changes:} a file opened as root (e.g.\ \texttt{/etc/shadow}) stays readable through its descriptor after dropping to UID 1000. Close it or mark it \texttt{O\_CLOEXEC}.
+  \item \textbf{Capabilities:} Linux splits root power into capabilities (e.g.\ \texttt{CAP\_NET\_BIND\_SERVICE}); unneeded ones must also be removed.
+\end{itemize}
+
+\subsubsection{Program authority vs.\ caller authorization}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Kernel authority} & \textbf{Application policy}\\
+\hline
+The effective credential permits the helper to access protected resources. &
+The helper must decide which operation the invoking account may request on which object.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A root-privilege check does \textbf{not} establish the caller's permission to modify a target account.}
+
+\paragraph{Example: Confused deputy.}
+\texttt{passwd} runs with $E=0$, so the kernel allows it to rewrite \emph{any} line of
+\texttt{/etc/shadow}. If \texttt{passwd bob} run by Alice simply wrote Bob's new password, Alice
+could take over Bob's account. The kernel did its job (root may write the file); the
+\emph{application} must check ``is real UID 1000 allowed to change the password of account
+\texttt{bob}?'' --- only if the caller \emph{is} Bob or is the administrator. A privileged helper
+that forgets this check is a \emph{confused deputy}: it misuses its own authority on behalf of a
+less-privileged caller.
+\smallskip
+
+\subsection{Part 2 --- TOCTOU and Object-Based Enforcement}
+
+\subsubsection{A pathname can resolve to a different object}
+
+\textbf{TOCTOU} = \emph{Time Of Check to Time Of Use}: a race between checking a condition and
+using the result.
+
+\begin{enumerate}
+  \item \textbf{Check:} \texttt{access(path, W\_OK)} checks a permitted file --- ``caller can write''.
+  \item \textbf{Change:} attacker replaces an entry or retargets a symlink --- ``same path, new target''.
+  \item \textbf{Use:} privileged \texttt{open(path)} resolves the changed path --- ``wrong object accessed''.
+\end{enumerate}
+
+\callout{The check and the open are separate operations. A second pathname check can race too.}
+
+\begin{lstlisting}[language=C]
+/* VULNERABLE setuid-root code */
+if (access("/tmp/report", W_OK) == 0) {   /* check with REAL uid    */
+    /*   <-- window: attacker runs
+         rm /tmp/report; ln -s /etc/passwd /tmp/report           */
+    int fd = open("/tmp/report", O_WRONLY); /* use with EFFECTIVE uid */
+    write(fd, data, len);                   /* writes /etc/passwd!    */
+}
+\end{lstlisting}
+
+\textbf{Why it fails:} \texttt{access()} checks the \emph{name} at time $t_1$; \texttt{open()}
+resolves the same \emph{name} again at $t_2$. Between them the name can be bound to a different
+object. Adding another check right before \texttt{open} does not help --- there is always a gap
+between any two separate name lookups. The attacker can repeat the attempt thousands of times to
+win the race.
+
+\subsubsection{An opened descriptor binds object identity}
+
+\begin{lstlisting}[language=C]
+fd = open_under(rootfd, name,
+                BENEATH | NO_SYMLINKS);
+if (fd < 0) fail_stop();
+if (!authorized(caller, fd))
+    fail_stop();
+write_report(fd);
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Resolution:} constrain lookup under a trusted root.
+  \item \textbf{Decision:} authorize the \emph{opened object}.
+  \item \textbf{Use:} operate through the \emph{same descriptor}.
+\end{itemize}
+
+\callout{A later rename does not redirect the existing descriptor. File contents and mutable policy still need their own protection.}
+
+On Linux, \texttt{open\_under} corresponds to \texttt{openat2()} with
+\texttt{RESOLVE\_BENEATH} (the lookup cannot escape the directory \texttt{rootfd}, e.g.\ via
+\texttt{..} or absolute paths) and \texttt{RESOLVE\_NO\_SYMLINKS}. The authorization check is done
+on the descriptor (e.g.\ \texttt{fstat(fd)} to check owner/type), so ``what was checked'' and
+``what is used'' are \emph{the same object} --- the TOCTOU gap disappears. Principle: \textbf{decide
+on objects (handles), not on names}.
+
+\subsubsection{System-call interposition must model OS state}
+
+The monitor must evaluate the request that the kernel \emph{actually} performs.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.74\linewidth}@{}}
+\hline
+\textbf{Names}    & CWD, directory descriptors, symlinks, and mounts affect resolution. \\
+\textbf{Memory}   & Another thread can change pointer-referenced argument bytes. \\
+\textbf{Coverage} & Children, threads, \texttt{exec}, and alternate interfaces need mediation. \\
+\textbf{Failure}  & Monitor failure must not release an unconfined process. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Checking the syscall name alone cannot enforce a complete object-access policy.}
+
+\paragraph{Example: Why each row matters.}
+\begin{itemize}
+  \item \emph{Names:} a policy ``allow \texttt{open("data/x")}'' means different files depending on the
+        current directory, or if \texttt{data} is a symlink to \texttt{/etc}.
+  \item \emph{Memory (another TOCTOU):} the monitor reads the path string from the process's memory and
+        approves \texttt{"data/x"}; a second thread then overwrites the buffer with
+        \texttt{"/etc/shadow"} before the kernel copies it.
+  \item \emph{Coverage:} if the monitor only watches \texttt{open}, the attacker uses \texttt{openat},
+        \texttt{creat}, or forks a child that the monitor does not follow.
+  \item \emph{Failure:} if the monitor crashes and the sandboxed process keeps running unmonitored,
+        the sandbox ``fails open''.
+\end{itemize}
+\smallskip
+
+\subsection{Part 3 --- Syscall Filtering and Brokered Access}
+
+\subsubsection{A process boundary needs a resource policy}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Address space} & \textbf{Resource authority}\\
+\hline
+Separate processes normally cannot directly read or write each other's private memory. &
+A process can still use its credentials and handles to access files or network services.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Running a parser in another process does \textbf{not} automatically remove the invoking user's file permissions.}
+
+Process separation gives \emph{memory} isolation. But the worker still runs as the same UID, so
+it can \texttt{open("\~{}/.ssh/id\_rsa")}. To confine it we also need to restrict credentials,
+handles and system calls.
+
+\subsubsection{\texttt{seccomp} filters syscall metadata}
+
+\begin{lstlisting}
+seccomp_data:
+  nr       // syscall number
+  arch     // syscall ABI
+  args[6]  // scalar arguments
+filter decision:
+  ALLOW, ERRNO, KILL, ...
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Number:} identify the requested kernel entry.
+  \item \textbf{Arguments:} inspect values such as an FD number.
+  \item \textbf{Pointers:} \emph{cannot} dereference a pathname pointer.
+\end{itemize}
+
+\callout{A seccomp-BPF filter cannot read the text of a path to decide which file it names.}
+
+\textbf{seccomp-BPF} attaches a small BPF program to the process; the kernel runs it at every
+syscall on the \texttt{seccomp\_data} structure. Because it sees only numbers, the argument
+\texttt{args[0]} of \texttt{open} is just a memory address. Even if it could read the string,
+another thread could change it afterwards (the race from Part 2). The \texttt{arch} field matters
+because the same syscall number means different calls on different ABIs (e.g.\ x86-64 vs.\ 32-bit
+x86); a filter that ignores \texttt{arch} can be bypassed by switching ABI.
+
+\paragraph{Example: Filter for the converter.}
+\texttt{read}/\texttt{write} only on FD 3 (input) and FD 4 (output) [checking \texttt{args[0]}],
+\texttt{exit\_group}, memory allocation calls (\texttt{brk}, \texttt{mmap} without
+\texttt{PROT\_EXEC}) $\Rightarrow$ \texttt{ALLOW}; everything else, including \texttt{open},
+\texttt{socket}, \texttt{execve}, \texttt{ptrace} $\Rightarrow$ \texttt{KILL}. File access is
+handled by giving descriptors, not by filtering paths.
+\smallskip
+
+\subsubsection{A seccomp policy becomes part of trusted setup}
+
+The filter must be active \emph{before} untrusted parsing begins.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.74\linewidth}@{}}
+\hline
+\textbf{Policy}   & Allow only needed calls and supported argument combinations. \\
+\textbf{Setup}    & Set \texttt{no\_new\_privs} or meet the required privilege condition. \\
+\textbf{Coverage} & Apply the intended policy to every relevant thread and child. \\
+\textbf{Failure}  & Check installation results and stop if enforcement fails. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{\texttt{no\_new\_privs} blocks privilege gains through \texttt{exec}. It does \textbf{not} remove privilege or revoke existing descriptors.}
+
+Why \texttt{no\_new\_privs} is required: an unprivileged process could otherwise install a strange
+filter and then \texttt{exec} a setuid-root program, making the root program misbehave (e.g.\ a
+denied \texttt{setuid()} call that the program does not check). With
+\texttt{prctl(PR\_SET\_NO\_NEW\_PRIVS, 1)}, \texttt{exec} of a setuid binary does not gain privilege,
+so installing filters is safe (alternatively the process must hold \texttt{CAP\_SYS\_ADMIN}).
+Filters are inherited across \texttt{fork}/\texttt{exec}; for already-running threads use
+\texttt{SECCOMP\_FILTER\_FLAG\_TSYNC}.
+
+\subsubsection{\texttt{ptrace} and \texttt{seccomp} have different roles}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{\texttt{ptrace} tracer} & \textbf{\texttt{seccomp} filter}\\
+\hline
+A supervising process can observe and control a tracee's syscalls, memory, and registers. &
+The kernel evaluates a filter at the syscall boundary using defined metadata.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A \texttt{ptrace}-based sandbox needs thread coverage, correct state tracking, and race-resistant policy enforcement.}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+ & \textbf{ptrace monitor} & \textbf{seccomp-BPF}\\
+\hline
+Runs in            & separate user process         & kernel \\
+Can read path strings & yes (reads tracee memory)  & no \\
+Cost               & context switches per syscall  & low \\
+Main weakness      & races, missed threads, state modelling & metadata only \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsubsection{A worker receives narrow object authority (brokered access)}
+
+The trusted launcher grants only the resources needed for the approved conversion.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Worker holds} & \textbf{Meaning} \\
+\hline
+Approved input FD   & Read this job's input \\
+Approved output FD  & Write this job's result \\
+Private host files  & No handle or permitted path \\
+\hline
+\end{tabular}
+\end{center}
+(Assume worker compromise.)
+
+\callout{Inherited descriptors are authority. Credential changes and syscall filtering must account for them.}
+
+\paragraph{Example: Putting Parts 1--3 together.}
+\begin{enumerate}
+  \item The trusted \textbf{broker/launcher} opens \texttt{input.pdf} (read) and
+        \texttt{output.png} (write) using the user's rights and correct object checks.
+  \item It forks the worker, passes exactly these two FDs, closes all others.
+  \item The worker drops to an unprivileged UID with no capabilities, sets
+        \texttt{no\_new\_privs}, installs a seccomp filter that forbids \texttt{open}/\texttt{socket}.
+  \item Only then does it parse the input.
+\end{enumerate}
+If the parser is exploited, the attacker holds two descriptors and nothing else. If the worker
+needs another file, it must \emph{ask} the broker, which applies policy --- this is
+\textbf{brokered access} (used e.g.\ by browser sandboxes). A forgotten inherited descriptor
+(e.g.\ a log file opened by the launcher, or a socket) would silently give extra authority.
+\smallskip
+
+\subsection{Part 4 --- Containers, VMs, SFI, and WebAssembly}
+
+\subsubsection{Containers and virtual machines}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Container} & \textbf{Virtual machine}\\
+\hline
+\textbullet\ Isolated process environments \emph{share a host kernel}. &
+\textbullet\ Each guest runs \emph{its own kernel} behind a virtualization boundary.\\
+\textbullet\ Kernel configuration and policy remain security dependencies. &
+\textbullet\ The hypervisor and exposed device interfaces enforce isolation.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Neither boundary guarantees freedom from implementation bugs, denial of service, or shared-resource channels.}
+
+Consequence: one Linux kernel bug reachable by a system call can let a process escape
+\emph{every} container on the host (large attack surface: hundreds of syscalls). A VM escape
+needs a bug in the hypervisor or emulated devices (smaller surface), but VMs still share CPU
+caches, memory bandwidth, etc.\ (side channels, Session 10) and can starve each other (DoS).
+
+\subsubsection{Container isolation combines several mechanisms}
+
+A container name alone does not specify its effective security policy.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\hline
+\textbf{Namespaces}   & Separate views of selected resources such as mounts and PIDs. \\
+\textbf{cgroups}      & Control Groups: account for and limit selected resource consumption. \\
+\textbf{Capabilities} & Restrict selected privileged operations in the relevant namespace. \\
+\textbf{Policies}     & Use syscall filtering and appropriate filesystem/network controls. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Host mounts, device access, elevated privileges, and exposed runtime sockets can defeat the intended separation.}
+
+\begin{itemize}
+  \item \textbf{Namespaces} change what a process can \emph{see} (PID, mount, network, user, UTS, IPC): inside a PID namespace, the container's first process is PID 1 and other host processes are invisible.
+  \item \textbf{cgroups} limit how much it can \emph{use} (CPU, memory, PIDs) $\Rightarrow$ defence against DoS such as a fork bomb.
+  \item \textbf{Capabilities} limit which root powers it keeps.
+  \item \textbf{seccomp/LSM} (e.g.\ AppArmor, SELinux) limit syscalls and file/network access.
+\end{itemize}
+
+\paragraph{Example: Misconfigurations that break the container.}
+\begin{itemize}
+  \item \texttt{docker run -v /:/host ...} --- the host filesystem is mounted inside; ``container root'' edits host \texttt{/etc/shadow}.
+  \item \texttt{-v /var/run/docker.sock:/var/run/docker.sock} --- the container can ask the Docker daemon (running as host root) to start a new privileged container: full host control.
+  \item \texttt{--privileged} --- all capabilities and all devices (e.g.\ raw disk \texttt{/dev/sda}).
+\end{itemize}
+The ``container'' label is identical in all cases; the \emph{configuration} defines the security.
+\smallskip
+
+\subsubsection{SFI guards accesses inside one address space}
+
+\textbf{SFI} = Software-based Fault Isolation (Wahbe et al., 1993): isolate untrusted code
+\emph{inside the same process} by rewriting/verifying its machine code.
+
+\begin{lstlisting}[language=C]
+target = computed_address;
+if (!within_domain(target))
+    trap();
+store(target, value);
+
+/* control flow must not
+   skip the guard */
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Domain:} designated code and data regions.
+  \item \textbf{Guard:} restrict the chosen memory operation.
+  \item \textbf{Control flow:} protect checks and legal entry points.
+\end{itemize}
+
+\callout{Guarded data access is effective only if untrusted code cannot jump around or modify the enforcement.}
+
+If untrusted code could jump directly to the \texttt{store} instruction (skipping the
+\texttt{if}), or overwrite the guard code, the check is useless. So SFI also needs: code is not
+writable, indirect jumps only to aligned/approved targets, and a verifier that checks the rewritten
+binary. A common trick is \emph{address masking}: \texttt{target = (target \& mask) | base}, which
+forces every address into the sandbox region without a branch. Advantage over processes: calls
+across the boundary are cheap (no context switch).
+
+\subsubsection{WebAssembly protects the host boundary}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Linear memory} & \textbf{Host interfaces}\\
+\hline
+\textbullet\ Accesses remain within the module's allowed memory region. &
+\textbullet\ Imports expose explicitly provided host functions.\\
+\textbullet\ A C object overflow can still corrupt adjacent module data. &
+\textbullet\ The hosting environment must authorize their resource operations.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A broad imported file-access API can expose host authority even when module memory stays in bounds.}
+
+\paragraph{Example: Region safety $\neq$ object safety.}
+Compile the vulnerable parser to Wasm. A \texttt{strcpy} overflow of \texttt{char name[16]} still
+overwrites the next variable \emph{inside} linear memory (e.g.\ a flag \texttt{is\_admin}) --- Wasm
+does not stop that. What Wasm guarantees is that the write cannot leave linear memory to touch the
+host browser/runtime. And if the host imports a function \texttt{read\_file(path)} that accepts any
+path, a compromised module can read any host file through it: the sandbox is only as narrow as its
+imports (cf.\ WASI's capability-based design that passes pre-opened directories).
+\smallskip
+
+\subsubsection{Comparison of confinement boundaries}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.37\linewidth}p{0.38\linewidth}@{}}
+\hline
+\textbf{Boundary} & \textbf{Key enforcement dependency} & \textbf{Important limit}\\
+\hline
+Process sandbox & Kernel, credentials, handles, and policy & Same UID can retain broad file authority\\
+Container       & Shared kernel and configured controls     & A sandboxed process may still access the user's files unless explicitly restricted\\
+Virtual machine & VMM, hardware, and device interfaces      & Explicit sharing and shared resources\\
+SFI / Wasm      & Verifier/runtime and allowed interfaces   & Region safety differs from object safety\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Actual protection depends on the implementation, configuration, and exposed interfaces.}
+
+\subsection{Review --- Exam Practice Questions}
+\begin{itemize}
+  \item \textbf{Q:} A setuid-root program calls \texttt{setresuid(-1,1000,-1)} before parsing input. Is it confined? \\
+        \textbf{A:} No. $S=0$ remains, so injected code can restore $E=0$. A permanent drop sets $R=E=S$ (and GIDs, groups), checks returns, and closes privileged FDs.
+  \item \textbf{Q:} Why is \texttt{access()} + \texttt{open()} insecure, and what is the fix? \\
+        \textbf{A:} TOCTOU: the name may be rebound between the calls. Open once (constrained resolution, e.g.\ \texttt{openat2} \texttt{RESOLVE\_BENEATH|RESOLVE\_NO\_SYMLINKS}), authorize the resulting FD, use the same FD.
+  \item \textbf{Q:} Can seccomp enforce ``only open files under \texttt{/data}''? \\
+        \textbf{A:} No --- it cannot dereference pointer arguments. Use brokered descriptors (or a broker/LSM).
+  \item \textbf{Q:} What does \texttt{no\_new\_privs} do / not do? \\
+        \textbf{A:} Prevents privilege gain via \texttt{exec} (setuid bits, file caps); does not remove current privilege or close FDs.
+  \item \textbf{Q:} Container vs.\ VM? \\
+        \textbf{A:} Container shares the host kernel (namespaces + cgroups + capabilities + seccomp/LSM); VM has its own kernel behind a hypervisor. Neither prevents bugs, DoS, or side channels.
+  \item \textbf{Q:} Does Wasm prevent buffer overflows? \\
+        \textbf{A:} It prevents escaping linear memory, not corruption of the module's own data; host imports define the real authority.
+\end{itemize}
+
+\subsection{References (Session 9)}
+\begin{itemize}
+  \item \textbf{Stanford:} CS 155 Lectures 5 and 6: Security Principles and OS Security, and Isolation. Credentials, mediation, and confinement.
+  \item \textbf{Papers:} Chen, Dean, Wagner: \emph{Setuid Demystified}, USENIX Security, 2002. Wahbe et al.: \emph{Efficient Software-Based Fault Isolation}, SOSP, 1993.
+  \item \textbf{Platforms:} Linux manuals and kernel documentation: credentials, \texttt{openat2}, \texttt{ptrace}, \texttt{seccomp}, namespaces, cgroup v2. WebAssembly security model.
+  \item \textbf{Context:} Berkeley CS 161, Ch.~1: least privilege and TOCTOU. Prior-term access-control slides: subjects, objects, policy, and enforcement.
+\end{itemize}
+
+\callout{Next (Session~10): hardware trust and information leakage beyond these boundaries --- \textbf{TEE} (trusted execution environments and their guarantees), \textbf{Caches} (shared microarchitectural state and timing observations), \textbf{Speculation} (transient execution and unintended information flow), and \textbf{DMA} (device access and memory-protection boundaries).}
+
+\newpage
+%=================================================
+\section{Hardware Security and Trusted Execution}
+%=================================================
+
+\subsection{Session Outline}
+
+Session~9 covered OS credentials, TOCTOU, and confinement boundaries, trusting the OS and hypervisor to enforce them. This session asks whether data can be protected \emph{from} that software (trusted execution) and whether it leaks through shared hardware even when every boundary holds.
+\begin{itemize}
+  \item \textbf{Part 1:} SGX, TDX, TrustZone, and remote attestation.
+  \item \textbf{Part 2:} Cache sets, Prime+Probe, and Prime+Abort.
+  \item \textbf{Part 3:} Transient execution, Spectre, and Meltdown.
+  \item \textbf{Part 4:} DMA, bus contention, and layered defenses.
+\end{itemize}
+
+Session 9 trusted the OS/hypervisor to enforce boundaries. Session 10 asks two new questions:
+(1) can we protect data \emph{from} the OS/hypervisor itself (TEEs)? and (2) can data leak through
+\emph{shared hardware state} even when every boundary is enforced correctly (side channels,
+transient execution, DMA)?
+
+\subsection{Running Example: Confidential Cloud Analytics}
+
+A tenant wants to analyze \emph{Dataset A} on a provider-controlled machine.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\hline
+\textbf{Asset}    & Dataset A and the key that decrypts it. \\
+\textbf{Attacker} & Host administrator or a co-resident workload. \\
+\textbf{Goal}     & Keep private computation data from the hostile host. \\
+\textbf{Boundary} & State which code may see plaintext and which effects remain visible. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Disk and network encryption leave a separate question: \textbf{who can observe data during computation?}}
+
+Data has three states: \emph{at rest} (disk encryption), \emph{in transit} (TLS), and \emph{in use}.
+To compute on Dataset A it must be decrypted into memory --- and in an ordinary VM, the host
+administrator/hypervisor can read all guest memory. Protecting data \emph{in use} is the job of
+\textbf{confidential computing} / TEEs.
+
+\subsection{Part 1 --- Trusted Execution and Remote Attestation}
+
+\textbf{TEE} = Trusted Execution Environment: a hardware-protected region whose memory and state
+cannot be read or modified by more-privileged software (OS, hypervisor) outside it.
+\textbf{TCB} = Trusted Computing Base: everything that must be correct for the security property
+to hold.
+
+\subsubsection{SGX, TDX, and TrustZone}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+\textbf{Technology} & \textbf{Protected domain} & \textbf{Important trust dependency}\\
+\hline
+Ordinary VM    & Guest machine                        & Host VMM enforces the boundary \\
+Intel SGX      & Selected application code and data   & Enclave code and SGX platform \\
+Intel TDX      & Guest VM, including its OS           & Guest stack and TDX platform \\
+Arm TrustZone  & Secure world on a configured SoC     & Secure Monitor, trusted kernel, and SoC \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{The application's TCB includes code that can access its secrets, in addition to the platform root of trust.}
+
+\paragraph{Example: Comparing TCBs for the analytics job.}
+\begin{itemize}
+  \item Ordinary VM: TCB = CPU + firmware + hypervisor + host admin + guest OS + app. The host is trusted --- unacceptable here.
+  \item SGX: TCB = CPU/SGX platform + \emph{only the enclave code}. Smallest, but the app must be split into enclave/non-enclave parts.
+  \item TDX: TCB = CPU/TDX module + \emph{whole guest} (guest kernel, libraries, app). Easy to deploy (``lift and shift'' a VM), but larger TCB.
+  \item TrustZone: TCB = SoC + Secure Monitor + trusted OS + trusted apps (typical on phones, e.g.\ key storage).
+\end{itemize}
+\smallskip
+
+\subsubsection{Intel SGX: an application enclave}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Outside the enclave} & \textbf{Inside the enclave}\\
+\hline
+\textbullet\ Host OS and ordinary application code handle scheduling and I/O. &
+\textbullet\ Selected code can use private data and keys. Hardware checks enclave memory access.\\
+\textbullet\ They may be hostile under the SGX threat model. &
+\textbullet\ Enclave code must validate inputs.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A permitted enclave call can still leak a secret if the enclave's own interface or implementation is unsafe.}
+
+The enclave is entered only through defined entry points (ECALLs) and calls out (OCALLs) for I/O.
+Every argument coming from outside is attacker-controlled (the OS is hostile).
+
+\paragraph{Example: Leaky enclave interface.}
+An ECALL \texttt{get\_record(i)} returns \texttt{records[i]} without checking \texttt{i}: the hostile
+OS calls it with a large \texttt{i} and reads the key stored after the array. Or an ECALL
+\texttt{decrypt\_and\_return(ciphertext)} legitimately returns plaintext to the caller --- hardware
+protection is perfect, yet the secret leaves via the \emph{allowed} interface. Hardware protects
+memory, not interface design.
+\smallskip
+
+\subsubsection{Intel TDX: a confidential virtual machine}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Private guest state} & \textbf{Host and TDX Module}\\
+\hline
+\textbullet\ The guest OS and applications run inside a \emph{Trust Domain} (TD). &
+\textbullet\ The host schedules resources.\\
+\textbullet\ TDX protects private memory and virtual CPU state from the host. &
+\textbullet\ The trusted TDX Module manages protected state. Shared I/O buffers remain outside protection.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{The guest OS can still access application secrets. A bug inside the guest can break the application's guarantee.}
+
+\subsubsection{Arm TrustZone: Secure and Non-secure worlds}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Non-secure world} & \textbf{Secure world}\\
+\hline
+\textbullet\ Ordinary applications and OS use Non-secure resources. &
+\textbullet\ A trusted kernel hosts services such as key management.\\
+\textbullet\ They request trusted services through a controlled interface. &
+\textbullet\ The Secure Monitor controls world transitions on A-profile.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Secure services must authenticate and validate external requests. Hardware world separation does not supply that policy.}
+
+Example: Android stores fingerprint templates or keystore keys in the secure world. If the
+normal-world kernel is compromised, it can still \emph{call} the secure ``sign'' service --- so the
+service must enforce policy (e.g.\ only sign after user authentication) rather than trust any
+request that arrives through the interface.
+
+\subsubsection{Remote attestation before key release}
+
+\begin{enumerate}
+  \item \textbf{Evidence (identity and freshness):} the protected endpoint binds a fresh challenge and its channel key to a \emph{quote}.
+  \item \textbf{Verification (verifier's policy):} the tenant verifies the signature, accepted measurements, and platform TCB status.
+  \item \textbf{Key release (approved endpoint):} the tenant sends Dataset A's key through the channel bound to the accepted endpoint.
+\end{enumerate}
+
+\callout{Attestation supplies \emph{evidence} about the endpoint. The \emph{verifier} decides whether that evidence satisfies its policy.}
+
+\paragraph{Example: Why each element is needed.}
+\begin{itemize}
+  \item \textbf{Measurement} (hash of the loaded enclave/TD code): proves \emph{which} code is running. The tenant compares it to the hash of the code it audited.
+  \item \textbf{Signature} by a hardware-rooted key: proves a genuine TEE produced the quote.
+  \item \textbf{Fresh challenge (nonce):} prevents replaying an old quote from a since-patched/compromised machine.
+  \item \textbf{Channel key bound in the quote:} proves the TLS/DH key belongs to \emph{that} enclave. Otherwise a man-in-the-middle could forward a genuine quote but terminate the key channel itself and receive the dataset key.
+  \item \textbf{TCB status:} the platform's microcode/firmware may be outdated with known vulnerabilities; policy may reject it.
+\end{itemize}
+Only after all checks pass does the tenant release the key.
+\smallskip
+
+\subsubsection{TEE guarantees have explicit limits}
+
+The protected domain narrows host authority while retaining important dependencies.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.74\linewidth}@{}}
+\hline
+\textbf{TCB}          & CPU, firmware or modules, attestation chain, and protected software. \\
+\textbf{Channels}     & Cache activity and access patterns can reveal secret-dependent behavior. \\
+\textbf{Availability} & A hostile host may delay, interrupt, or stop the workload. \\
+\textbf{Interfaces}   & Shared buffers and exported results need their own protection. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A smaller trust boundary helps only when every plaintext path and relevant observation matches the threat model.}
+
+Note especially \textbf{availability}: TEEs give confidentiality and integrity, \emph{not}
+availability --- the host controls scheduling and can always refuse to run the enclave.
+
+\subsection{Part 2 --- Cache Side Channels and Transactional Aborts}
+
+\subsubsection{Cache sets and eviction --- definitions}
+
+\begin{itemize}
+  \item \textbf{Cache line:} a fixed-size block of data stored in the cache (typically 64 bytes).
+  \item \textbf{Cache set:} a group of slots where particular cache lines can be placed.
+  \item \textbf{4-way set:} a cache set that holds up to four cache lines.
+  \item \textbf{Cache hit:} the requested data is present in the cache being checked.
+  \item \textbf{Cache miss:} the requested data is absent and must be fetched from a lower memory level.
+  \item \textbf{Eviction:} removing a cache line to make room for another.
+  \item \textbf{Prime:} fill the target set with the attacker's own lines.
+  \item \textbf{Probe:} reload the attacker's lines and measure access time.
+\end{itemize}
+
+Toy 4-way set; A, B, C, D, and V are distinct cache lines that map to the same set:
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}llp{0.42\linewidth}@{}}
+\hline
+\textbf{Stage} & \textbf{Targeted 4-way set} & \textbf{Observation or effect}\\
+\hline
+Prime         & A B C D            & Attacker lines occupy four ways \\
+Victim access & V B C D            & V replaces A in this example \\
+Probe         & Attacker reloads A & A misses and requires another fetch \\
+Inference     & Repeated extra misses & Evidence of activity in the set \\
+\hline
+\end{tabular}
+\end{center}
+
+Why it works: a memory address determines its set (from some middle address bits), so lines
+in the same set compete. The attacker does not share memory with the victim; it only shares the
+\emph{cache}. A hit takes a few cycles, a miss to DRAM $\sim$100--300 cycles, so timing reveals
+whether the attacker's own line was evicted.
+
+\subsubsection{Prime+Probe: observing a shared cache set}
+
+\begin{enumerate}
+  \item \textbf{Prime (known starting state):} attacker fills a chosen set with its own cache lines from an \emph{eviction set}.
+  \item \textbf{Victim runs (possible eviction):} a secret-dependent access brings a different line into the same set.
+  \item \textbf{Probe (statistical evidence):} attacker times reloads of its own lines and looks for extra misses.
+\end{enumerate}
+
+\callout{The observation identifies \emph{activity in a cache set}. It does not directly return the victim's memory contents.}
+
+\paragraph{Example: From set activity to a secret.}
+A table-based AES implementation looks up \texttt{T[key\_byte} $\oplus$ \texttt{plaintext\_byte]}.
+Which table entry (and so which cache set) is touched depends on the key. If the attacker knows
+the plaintext and observes that set 7 was used, it learns which entries are possible and hence
+constraints on key bits. Similarly, square-and-multiply RSA touches the ``multiply'' code only for
+1-bits of the exponent; watching the set holding that code over time reveals the exponent bits.
+The attack infers \emph{which address}, not \emph{what value} --- the leak exists because the
+\emph{address depends on the secret}.
+\smallskip
+
+\subsubsection{Prime+Abort: an observation without a timer}
+
+\textbf{Intel TSX} = Transactional Synchronization Extensions (hardware transactional memory).
+
+\begin{lstlisting}
+begin TSX transaction
+read lines in target set
+wait while victim runs
+
+on relevant abort:
+    record possible eviction
+    restart monitoring
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Prime:} track lines inside a transaction.
+  \item \textbf{Abort:} eviction can trigger a fallback.
+  \item \textbf{Scope:} requires usable TSX and suitable cache behavior.
+\end{itemize}
+
+\callout{Removing precise timers does \textbf{not} remove an abort-based observation channel.}
+
+How: lines read inside a TSX transaction are tracked in the read set; if one of them is evicted
+from the cache, the hardware \emph{aborts} the transaction immediately and jumps to the abort
+handler. So the CPU itself signals ``your line was evicted'' --- no timing measurement is needed.
+This defeats defences such as coarsening \texttt{rdtsc} or JavaScript timers.
+
+\subsection{Part 3 --- Transient Execution: Spectre and Meltdown}
+
+\subsubsection{Architectural state and microarchitectural state}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Architectural state} & \textbf{Microarchitectural state}\\
+\hline
+\textbullet\ Committed registers and memory follow the correct program path. &
+\textbullet\ Caches and prediction structures support fast execution.\\
+\textbullet\ A wrong prediction discards its uncommitted results. &
+\textbullet\ Transient work can leave effects that later code can observe.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Correct rollback of program results can coexist with an information leak through shared hardware state.}
+
+\textbf{Transient execution:} modern CPUs execute instructions \emph{speculatively} before knowing
+whether they should run (e.g.\ before a branch condition is resolved). If the guess was wrong,
+the results are squashed (architecturally invisible) --- these instructions are called
+\emph{transient}. But they may have loaded lines into the cache, which is \emph{not} rolled back.
+
+\subsubsection{Spectre v1: a transient bounds-check bypass}
+
+\begin{lstlisting}[language=C]
+/* x is attacker-controlled */
+if (x < array1_size) {
+    k = array1[x];
+    y = probe[k * 4096];
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Training:} valid $x$ values bias the prediction.
+  \item \textbf{Transient read:} out-of-range $x$ can reach a victim secret.
+  \item \textbf{Encoding:} $k$ selects an observable cache line.
+\end{itemize}
+
+\callout{The victim can read the secret in its own address space. The attacker induces a path the bounds check should reject.}
+
+\subsubsection{Spectre: the secret survives as a cache effect}
+
+\begin{enumerate}
+  \item \textbf{Read secret (victim's authority):} assume the transient read returns $k = 9$ from the victim's memory.
+  \item \textbf{Encode byte (secret-dependent address):} load \texttt{probe[9 * 4096]}. The CPU brings that cache line into the cache.
+  \item \textbf{Observe effect (inferred byte: 9):} the check resolves false. After rollback, a fast reload reveals byte 9.
+\end{enumerate}
+
+\callout{The rollback discards the transient result. It need not undo the cache effect that encodes the byte.}
+
+\paragraph{Example: Full Spectre v1 attack, step by step.}
+\begin{enumerate}
+  \item \textbf{Train:} call the function many times with valid $x$ (e.g.\ 0--15) so the branch predictor learns ``taken''.
+  \item \textbf{Flush:} evict \texttt{array1\_size} (so the condition takes long to resolve) and all 256 lines \texttt{probe[i*4096]}.
+  \item \textbf{Attack:} call with malicious $x = (\text{address of secret}) - (\text{address of array1})$. The CPU predicts ``taken'', transiently reads $k=$ secret byte and touches \texttt{probe[k*4096]}.
+  \item \textbf{Reload (Flush+Reload):} time access to \texttt{probe[i*4096]} for $i = 0..255$. The one fast index is the secret byte (here 9).
+\end{enumerate}
+Why multiply by 4096 (a page)? So each of the 256 possible values maps to a different cache line
+and the hardware prefetcher does not pull in neighbours. Repeat for each byte to dump memory.
+\smallskip
+
+\subsubsection{Spectre v2 and the connection to ROP}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Indirect branch prediction (Spectre v2)} & \textbf{Return-oriented programming}\\
+\hline
+\textbullet\ An attacker influences a prediction for an indirect branch. &
+\textbullet\ An attacker redirects \emph{committed} control flow through gadgets, often using memory corruption to overwrite return addresses.\\
+\textbullet\ The victim transiently follows a useful disclosure gadget. & \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A Spectre gadget can leak during transient execution even when ordinary control flow later returns to the correct path.}
+
+Analogy: ROP chains existing code snippets by \emph{corrupting memory}; Spectre v2
+(``branch target injection'') chains existing code by \emph{mistraining the branch target
+predictor} --- no memory corruption, and nothing architecturally wrong ever happens.
+
+\subsubsection{Meltdown and Spectre have different triggers}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Meltdown: classic RDCL} & \textbf{Spectre: misprediction}\\
+\hline
+\textbullet\ RDCL: Rogue Data Cache Load. &
+\textbullet\ The victim follows a mispredicted path and encodes data \emph{it can access} into an observable hardware effect.\\
+\textbullet\ On affected CPUs, a faulting privileged load can forward data to transient dependent work before the fault takes effect. & \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Kernel page-table isolation addresses the classic Meltdown exposure. It does \textbf{not} provide a general Spectre defense.}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+ & \textbf{Meltdown} & \textbf{Spectre}\\
+\hline
+Trigger            & faulting load (permission check late) & branch misprediction \\
+Whose code reads   & the attacker's own code              & the victim's code \\
+Data reached       & data the attacker may \emph{not} access (kernel) & data the victim may access \\
+Main fix           & PTI / fixed hardware                 & per-variant: barriers, masking, predictor controls \\
+\hline
+\end{tabular}
+\end{center}
+
+\textbf{PTI} (Kernel Page-Table Isolation) unmaps most kernel memory while user code runs, so a
+user-mode load has no kernel address to read even transiently.
+
+\subsection{Part 4 --- DMA, Bus Contention, and Layered Defenses}
+
+\subsubsection{DMA protection belongs on the device path}
+
+\textbf{DMA} = Direct Memory Access: devices (NICs, GPUs, Thunderbolt/PCIe devices) read/write RAM
+\emph{without} going through the CPU's page tables. An \textbf{IOMMU} is an MMU for devices.
+
+An IOMMU constrains DMA to the configured device mappings (assume a malicious or compromised device):
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}ll@{}}
+\hline
+\textbf{Target} & \textbf{Result}\\
+\hline
+Assigned DMA buffer      & Mapped for this device \\
+Another approved buffer  & Mapped with limited permissions \\
+Private application data & Denied: unmapped in this device domain \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{CPU page permissions and application role checks alone do not mediate a device's memory transactions.}
+
+Example: a malicious Thunderbolt device plugged into a laptop can DMA-read all of RAM (including
+disk-encryption keys) if no IOMMU is configured --- the OS's process permissions are irrelevant
+because the CPU is not involved in the transfer.
+
+\subsubsection{Bus contention: inference from shared traffic}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Direct DMA access} & \textbf{Contention observation}\\
+\hline
+\textbullet\ A device issues memory reads or writes. &
+\textbullet\ An observer measures delays on a shared interconnect or memory resource.\\
+\textbullet\ A missing or broad DMA mapping can expose data through an actual access path. &
+\textbullet\ Victim traffic can alter those delays.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Encrypting transferred bytes can still leave traffic-dependent timing or volume visible.}
+
+Direct DMA = an \emph{access} path (reads the data). Contention = an \emph{inference} path (learns
+\emph{when}/\emph{how much} the victim communicates, which may depend on the secret).
+
+\subsubsection{Defenses target different leak mechanisms}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.16\linewidth}p{0.40\linewidth}p{0.34\linewidth}@{}}
+\hline
+\textbf{Mechanism} & \textbf{Example mitigation} & \textbf{Scope or tradeoff}\\
+\hline
+Cache channels  & Secret-independent addresses and flow, or resource partitioning & Timer noise alone is insufficient \\
+Spectre v1      & Compiler-supported speculation barriers or safe index masking & Protect each relevant code path \\
+Spectre v2      & CPU/OS prediction controls or applicable retpolines & Variant and processor specific \\
+Classic Meltdown& PTI or corrected hardware behavior & PTI does not generally stop Spectre \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Mitigation selection depends on the CPU, threat model, software path, and acceptable performance cost.}
+
+\paragraph{Example: What the mitigations look like.}
+\begin{itemize}
+  \item \textbf{Constant-time code:} no secret-dependent branches or memory indices (e.g.\ AES with hardware AES-NI or bitsliced code instead of lookup tables).
+  \item \textbf{Speculation barrier:} insert \texttt{lfence} after the bounds check so the load waits until the check resolves.
+  \item \textbf{Index masking:} \texttt{x \&= mask} computed so that even a transient execution uses an in-bounds index (Linux \texttt{array\_index\_nospec}).
+  \item \textbf{Retpoline:} replace indirect jumps with a return-based trampoline whose speculation is trapped in a harmless loop; or hardware controls (IBRS/IBPB/eIBRS).
+  \item \textbf{Timer noise:} insufficient --- attackers average many measurements, build timers from counting threads, or use Prime+Abort.
+\end{itemize}
+\smallskip
+
+\subsubsection{Shared TEE interfaces can still race}
+
+Assume the host can change a request buffer outside the protected domain.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.74\linewidth}@{}}
+\hline
+\textbf{Check}  & TEE reads a length and validates the external request. \\
+\textbf{Change} & Host changes the buffer before the operation uses it. \\
+\textbf{Use}    & TEE follows changed fields or pointers with privileged authority. \\
+\textbf{Repair} & Copy into private memory, then validate and use that same snapshot. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A private snapshot closes this buffer race only when validation covers every field and referenced object actually used.}
+
+This is the TOCTOU of Session 9 again (also called a \emph{double-fetch}): the enclave reads
+\texttt{len = req->len} (=16, OK), the host changes it to 4096, the enclave copies
+\texttt{req->len} bytes $\Rightarrow$ overflow inside the enclave. Fix: \texttt{memcpy} the whole
+request into enclave memory once, then validate and use only the copy (including any data the
+request points to).
+
+\subsubsection{A confidential analytics workflow}
+
+\begin{enumerate}
+  \item \textbf{Verify endpoint (accepted TCB):} check fresh attestation and bind the channel before releasing a key.
+  \item \textbf{Protect computation (limited observation):} minimize protected code, validate private inputs, and reduce relevant channels.
+  \item \textbf{Control output (policy-enforced result):} authorize result release, protect I/O, and handle hostile interruption safely.
+\end{enumerate}
+
+\callout{Keeping plaintext inside a TEE does not authorize arbitrary outputs or guarantee completion on a hostile host.}
+
+\subsubsection{Which boundary enforces which rule?}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\hline
+\textbf{Boundary} & \textbf{Rule it can enforce} & \textbf{What remains to assess}\\
+\hline
+OS / ordinary VM & Process or guest access policy          & Kernel or VMM trust and shared state \\
+TEE              & Protected-domain memory access          & Trusted code, I/O, and side channels \\
+IOMMU            & Configured device DMA mappings          & Device assignment and mapping policy \\
+Leakage controls & Limit secret-dependent observations     & Covered resources and residual channels \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Defense in depth combines relevant controls. Counting layers without checking attack paths can hide a gap.}
+
+\subsection{Review --- Exam Practice Questions}
+\begin{itemize}
+  \item \textbf{Q:} SGX vs.\ TDX: what is in the TCB? \\
+        \textbf{A:} SGX: platform + enclave code only. TDX: platform/TDX module + entire guest VM (guest OS can see app secrets).
+  \item \textbf{Q:} Why must the attestation quote include a fresh nonce and the channel key? \\
+        \textbf{A:} Nonce $\Rightarrow$ freshness (no replay of old evidence). Channel key $\Rightarrow$ the key is released to \emph{that} attested endpoint, not to a relay/MITM.
+  \item \textbf{Q:} Does Prime+Probe read the victim's data? \\
+        \textbf{A:} No, it reveals which cache set the victim used; secrets leak when addresses depend on secrets.
+  \item \textbf{Q:} Why is reducing timer precision not a complete defense? \\
+        \textbf{A:} Averaging, alternative timers, and timer-free channels such as Prime+Abort (TSX aborts).
+  \item \textbf{Q:} Explain Spectre v1 in three steps. \\
+        \textbf{A:} Mistrain bounds check; transient out-of-bounds read of secret $k$; encode via \texttt{probe[k*4096]}, recover with a timing reload after rollback.
+  \item \textbf{Q:} Meltdown vs.\ Spectre; does PTI fix Spectre? \\
+        \textbf{A:} Meltdown: faulting privileged load forwards data transiently (attacker's code reads kernel data); Spectre: victim mispredicts and leaks its own accessible data. PTI fixes classic Meltdown only.
+  \item \textbf{Q:} What stops a malicious PCIe device from reading kernel memory? \\
+        \textbf{A:} The IOMMU (CPU page tables do not mediate DMA).
+\end{itemize}
+
+\subsection{References (Session 10)}
+\begin{itemize}
+  \item \textbf{Stanford:} CS 155 Lecture 7: Hardware and Microarchitecture Security (2026). Enclaves, attestation, cache effects, and speculative execution.
+  \item \textbf{Papers:} Cheng et al.: \emph{Intel TDX Demystified}. Kocher et al.: \emph{Spectre Attacks}. Disselkoen et al.: \emph{Prime+Abort}. Lipp et al.: \emph{Meltdown}.
+  \item \textbf{Platforms:} Arm: TrustZone for AArch64. Intel TDX documentation. Linux kernel documentation: Spectre mitigations, PTI, and VFIO/IOMMU.
+  \item \textbf{Context:} Berkeley CS 161, Ch.~1: TCB and TOCTOU foundations. Prior-term security-mechanisms slides: layered protection.
+\end{itemize}
+
+\callout{Next (Session~11): cryptographic guarantees and their assumptions --- \textbf{Models} (attacker capabilities and computational security), \textbf{OTP} (one-time pads and information-theoretic security), \textbf{Primitives} (stream ciphers, block ciphers, and AES), and \textbf{Implementation} (a sound primitive still needs safe key handling and leakage controls). Review for today: state the trusted code, observation channel, actual enforcement point, and remaining tradeoff.}
+
+\newpage
+%=================================================
+\section{Cryptography Foundations and Symmetric Ciphers}
+%=================================================
+
+\subsection{Session Outline}
+
+Session~10 covered hardware trust, shared-resource leakage, and TEE boundaries. This session introduces cryptographic guarantees, the attacker models they assume, and the symmetric primitives they are built from.
+\begin{itemize}
+  \item \textbf{Part 1:} Encryption syntax, attack models, and IND-CPA.
+  \item \textbf{Part 2:} One-time pads, secrecy, and reuse failures.
+  \item \textbf{Part 3:} Computational security, stream ciphers, PRFs, and PRPs.
+  \item \textbf{Part 4:} AES parameters, rounds, and implementation boundaries.
+  \item \textbf{Checkpoint:} evaluate a proposed encrypted-report scheme.
+\end{itemize}
+
+\subsection{Running Example: An Encrypted Research Report}
+
+Alice sends a confidential report to Bob across an attacker-observable channel.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.74\linewidth}@{}}
+\hline
+\textbf{Setup}    & Alice and Bob already share a secret key $K$. \\
+\textbf{Data}     & Represent the report as a bitstring $M$. \\
+\textbf{Attacker} & Knows the algorithm and can observe or alter transmitted data. \\
+\textbf{Goal}     & State which information the ciphertext must hide and which attacks matter. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Key secrecy is a prerequisite. Encryption alone does \textbf{not} automatically provide integrity, freshness, or endpoint security.}
+
+\begin{itemize}
+  \item \emph{Integrity:} the attacker can modify ciphertext (see OTP malleability below).
+  \item \emph{Freshness:} the attacker can replay yesterday's valid ciphertext.
+  \item \emph{Endpoint security:} if Bob's laptop is compromised, the plaintext is read after decryption.
+\end{itemize}
+\textbf{Kerckhoffs's principle:} the algorithm is public; only the key is secret.
+
+\subsection{Part 1 --- Encryption Syntax and Threat Models}
+
+\subsubsection{Symmetric encryption: syntax and correctness}
+
+A symmetric encryption scheme is a triple of algorithms (KeyGen, Enc, Dec):
+\begin{enumerate}
+  \item \textbf{Key generation:} $K = \mathrm{KeyGen}()$ --- a secret random key shared by Alice and Bob (\emph{secret key}).
+  \item \textbf{Encryption:} $C = \mathrm{Enc}(K, M)$ --- Alice transmits the ciphertext and required public parameters (\emph{insecure channel}).
+  \item \textbf{Decryption:} $M = \mathrm{Dec}(K, C)$ --- Bob uses the same key to recover the message (\emph{original message}).
+\end{enumerate}
+
+\callout{Correctness requires $\mathrm{Dec}(K, \mathrm{Enc}(K, M)) = M$ for every valid message and generated key.}
+
+Note: correctness says nothing about security --- $\mathrm{Enc}(K,M) = M$ is perfectly correct.
+\emph{Symmetric} means the same key encrypts and decrypts. Enc may be randomized (uses fresh
+randomness/IV/nonce) --- this will be essential for IND-CPA.
+
+\subsubsection{Encryption attack models}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.34\linewidth}p{0.38\linewidth}@{}}
+\hline
+\textbf{Model} & \textbf{Attacker access} & \textbf{Goal or restriction}\\
+\hline
+Ciphertext only   & Observe ciphertexts                  & Infer hidden message information \\
+Known plaintext   & Know message/ciphertext pairs        & Analyze other protected messages \\
+Chosen plaintext  & Request encryptions under $K$        & Distinguish a challenge encryption \\
+Chosen ciphertext & Also request chosen decryptions      & Challenge ciphertext itself excluded \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{The security claim must name the attacker's access. The algorithm is public in every model.}
+
+\paragraph{Example: Real-world versions of each model.}
+\begin{itemize}
+  \item \textbf{Ciphertext-only:} eavesdropping on Wi-Fi traffic.
+  \item \textbf{Known-plaintext:} the attacker knows every report starts with ``\texttt{Dear Bob,}'' or a fixed file header (e.g.\ \texttt{\%PDF-}).
+  \item \textbf{Chosen-plaintext:} the attacker emails Alice a document that she then forwards encrypted, or injects JavaScript that makes a browser send chosen data over TLS.
+  \item \textbf{Chosen-ciphertext:} the attacker sends modified ciphertexts to a server and watches how it reacts (e.g.\ the padding-oracle attack in Session 12).
+\end{itemize}
+The models are ordered from weakest to strongest attacker; security in a stronger model implies
+security in the weaker ones.
+\smallskip
+
+\subsubsection{The IND-CPA confidentiality game}
+
+IND-CPA = INDistinguishability under Chosen-Plaintext Attack.
+
+\begin{enumerate}
+  \item \textbf{Choose messages (chosen plaintexts):} the attacker may request encryptions under $K$, then chooses \emph{equal-length} $M_0, M_1$.
+  \item \textbf{Receive challenge (hidden choice):} the challenger samples a fair bit $b$ and returns $C = \mathrm{Enc}(K, M_b)$ without revealing $b$.
+  \item \textbf{Guess the bit (random baseline 1/2):} the attacker may request more encryptions, then outputs its guess $b'$.
+\end{enumerate}
+
+\callout{IND-CPA security requires every \emph{efficient} attacker's guessing advantage over $1/2$ to be \emph{negligible}.}
+
+Formally: $\mathrm{Adv} = \left|\Pr[b' = b] - \tfrac12\right|$ must be negligible (e.g.\ $2^{-80}$)
+for all polynomial-time attackers. Guessing randomly gives exactly $1/2$, so the advantage
+measures how much the ciphertext \emph{helps}. Why equal-length? Encryption is allowed to reveal
+the message length; otherwise the game would be trivially won by choosing messages of different
+lengths. IND-CPA captures ``the ciphertext reveals nothing about \emph{which} message was sent,
+even if the attacker chose both candidates''.
+
+\subsubsection{A deterministic encryption scheme fails IND-CPA}
+
+\begin{lstlisting}
+choose distinct M0, M1
+T = Enc(K, M0)            // encryption query
+receive C = Enc(K, Mb)
+if C == T: guess 0
+else:      guess 1
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Access:} an encryption query under $K$.
+  \item \textbf{Property:} the same plaintext gives the same ciphertext.
+  \item \textbf{Result:} correct guess for every challenge.
+\end{itemize}
+
+\callout{For a deterministic, correct scheme, distinct plaintexts produce distinct ciphertexts. Comparison reveals the chosen message.}
+
+The attacker wins with probability 1 (advantage $1/2$, the maximum). \textbf{Consequence:} any
+IND-CPA-secure scheme \emph{must be randomized} (or stateful, using a nonce/counter). Practical
+meaning: if encrypting ``YES'' always gives the same ciphertext, an observer who once learns the
+ciphertext of ``YES'' recognizes every later ``YES''. This is exactly why ECB mode (Session 12)
+is insecure.
+
+\subsubsection{CPA and CCA allow different attacker access}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Chosen plaintext} & \textbf{Chosen ciphertext}\\
+\hline
+\textbullet\ Attacker obtains encryptions of selected messages. &
+\textbullet\ Attacker also requests decryptions of chosen ciphertexts.\\
+\textbullet\ The IND-CPA game offers no decryption oracle. &
+\textbullet\ In IND-CCA, the challenge ciphertext itself is excluded.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A confidentiality proof in the CPA model does \textbf{not} establish protection against ciphertext manipulation.}
+
+Why exclude the challenge? Otherwise the attacker submits $C$ itself and trivially learns $M_b$.
+But the attacker \emph{may} submit a slightly modified $C'$; if the scheme is malleable (e.g.\
+flip a bit in a stream-cipher ciphertext), decrypting $C'$ reveals $M_b$ with one bit flipped
+$\Rightarrow$ the attacker wins. So CTR/CBC are IND-CPA but \emph{not} IND-CCA; authenticated
+encryption (Session 12) achieves IND-CCA.
+
+\subsection{Part 2 --- One-Time Pads and Perfect Secrecy}
+
+\subsubsection{One-time pad: a worked XOR example}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Quantity} & \textbf{8-bit value} & \textbf{Operation}\\
+\hline
+Plaintext $M$   & \texttt{10110110} & Original message \\
+Secret pad $K$  & \texttt{01101001} & Fresh uniform key for this example \\
+Ciphertext $C$  & \texttt{11011111} & $M \oplus K$ \\
+Recovered $M$   & \texttt{10110110} & $C \oplus K$ \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Bitwise XOR cancels the key: $(M \oplus K) \oplus K = M$. All three strings have the same length.}
+
+XOR rules to remember: $a \oplus 0 = a$,\; $a \oplus a = 0$,\; commutative and associative.
+XOR table: $0\oplus0=0,\ 0\oplus1=1,\ 1\oplus0=1,\ 1\oplus1=0$ (``bits differ $\Rightarrow$ 1'').
+
+\subsubsection{Why a fresh one-time pad hides the message}
+
+\begin{lstlisting}
+C = M XOR K
+For any M and C:
+    K = M XOR C
+Pr[C=c | M=m] = 2^(-n)
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Uniform:} each $n$-bit key has equal probability.
+  \item \textbf{Independent:} the key is secret and independent of $M$.
+  \item \textbf{One use:} no pad bit encrypts a second message.
+\end{itemize}
+
+\callout{Every candidate $n$-bit plaintext is compatible with exactly one equally likely key. The ciphertext does not change the prior belief.}
+
+\paragraph{Example: Seeing perfect secrecy.}
+Take $n=2$ and observed ciphertext $C = \texttt{10}$. Possible plaintexts:
+\texttt{00} (key \texttt{10}), \texttt{01} (key \texttt{11}), \texttt{10} (key \texttt{00}),
+\texttt{11} (key \texttt{01}). Each key has probability $1/4$, so every plaintext is equally
+consistent with $C$. An attacker with \emph{unlimited} computing power learns nothing beyond what
+it knew before (Shannon's \emph{perfect secrecy}: $\Pr[M=m \mid C=c] = \Pr[M=m]$).
+\smallskip
+
+\subsubsection{Reusing a pad reveals a plaintext relation}
+
+\begin{lstlisting}
+M1 = 11110000
+M2 = 00001111
+K  = 10101100
+C1 = 01011100
+C2 = 10100011
+C1 XOR C2 = 11111111
+M1 XOR M2 = 11111111
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Cancellation:} the repeated key disappears: $C_1 \oplus C_2 = (M_1\oplus K)\oplus(M_2\oplus K) = M_1 \oplus M_2$.
+  \item \textbf{Leakage:} the attacker learns $M_1 \oplus M_2$.
+  \item \textbf{Known plaintext:} $M_1$ and $C_1$ reveal $K$ ($K = M_1 \oplus C_1$), then $M_2 = C_2 \oplus K$.
+\end{itemize}
+
+\callout{The relation already breaks confidentiality. Full recovery may need known plaintext or additional redundancy.}
+
+Example of ``redundancy'': if $M_1, M_2$ are English text, $M_1 \oplus M_2$ plus guessing common
+words (``crib dragging'') recovers both messages --- historically used against the Soviet reuse of
+pads (Venona project). Hence the name \emph{one-time} pad.
+
+\subsubsection{A pad does not authenticate a message}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Original transmission} & \textbf{Modified transmission}\\
+\hline
+Alice sends $C = M \oplus K$. Bob computes $C \oplus K$ and recovers $M$. &
+Attacker sends $C' = C \oplus \delta$. Bob obtains $M' = M \oplus \delta$ \emph{without the attacker learning $K$}.\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Perfect secrecy can coexist with undetected tampering. Confidentiality and integrity are separate guarantees.}
+
+\paragraph{Example: Changing a payment amount.}
+Alice encrypts \texttt{PAY 100} with a pad. The attacker knows the format and that the amount is
+``100''. It XORs the ciphertext bytes at the amount position with
+$\delta = \texttt{"100"} \oplus \texttt{"900"}$. Bob decrypts \texttt{PAY 900}. The attacker never
+learned $K$, and Bob has no way to notice. This property is called \textbf{malleability}.
+\smallskip
+
+\subsection{Part 3 --- Computational Security and Pseudorandomness}
+
+\subsubsection{How a short key encrypts a longer message}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{5-bit message} & \textbf{1 MiB message}\\
+\hline
+One-time pad uses 5 fresh key bits. &
+One-time pad uses $2^{23}$ fresh key bits.\\
+Toy rule: $Z = (7k + 8) \bmod 32$. For key $101_2$, $k=5$.
+$(7\times5+8) \bmod 32 = 43 \bmod 32 = 11 = 01011_2$. &
+A 256-bit key ($2^{256}$ possible keys) and a nonce generate $2^{23}$ keystream bits.\\
+Encrypt: $11001 \oplus 01011 = 10010$. Decrypt: $10010 \oplus 01011 = 11001$. &
+XOR the keystream with the message.\\
+\hline
+\end{tabular}
+\end{center}
+
+($1\ \text{MiB} = 2^{20}$ bytes $= 2^{23}$ bits.)
+
+\textbf{What does the attacker know?}
+\begin{itemize}
+  \item The algorithm is public. The key is secret.
+  \item For each guess, generate the keystream and decrypt. Check against any known plaintext.
+  \item A 3-bit key gives the attacker $2^3 = 8$ keys to try.
+\end{itemize}
+
+\paragraph{Example: Brute force on the toy cipher.}
+Known plaintext $M = 11001$, ciphertext $C = 10010$ $\Rightarrow$ keystream $Z = C \oplus M = 01011 = 11$.
+Try $k=0..7$: $(7k+8) \bmod 32 = 8, 15, 22, 29, 4, 11, \dots$ $\Rightarrow$ $k=5$ matches.
+At most 8 trials. With a 256-bit key there are $2^{256}$ trials; even $2^{128}$ trials at $10^{18}$
+keys/second take about $10^{13}$ years. On average brute force needs $2^{k-1}$ trials for a $k$-bit key.
+\smallskip
+
+\subsubsection{Perfect secrecy and computational security}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Perfect secrecy} & \textbf{Computational security}\\
+\hline
+The ciphertext reveals no information about the message, even with unlimited computing power. &
+An attacker with practical computing resources cannot reliably tell which of two chosen messages was encrypted.\\
+A one-time pad needs a fresh random key as long as the message. & \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A uniform $k$-bit key has $2^k$ possible values. Security also depends on the algorithm and its implementation.}
+
+Shannon proved perfect secrecy requires at least as many keys as messages, i.e.\ key length
+$\geq$ message length --- impractical. Computational security relaxes the goal (efficient
+attackers, negligible advantage) so that a short key (128/256 bits) can protect gigabytes.
+
+\subsubsection{How stream encryption works}
+
+\begin{enumerate}
+  \item \textbf{Generate the keystream:} use the secret key $K$ and public nonce $N$ to generate a stream $Z$ as long as the message.
+  \item \textbf{Encrypt:} Alice XORs the message $M$ with the keystream: $C = M \oplus Z$. She sends $N$ and $C$ to Bob.
+  \item \textbf{Decrypt:} Bob uses $K$ and $N$ to rebuild $Z$, and computes $M = C \oplus Z$.
+\end{enumerate}
+
+\callout{Use a fresh nonce for each message under the same key. Reusing a nonce with that key can repeat the keystream.}
+
+A stream cipher (e.g.\ ChaCha20) is an ``OTP with a pseudorandom pad''. The nonce is \emph{public}
+and need not be secret or random --- only \emph{unique} per key.
+
+\subsubsection{What happens when a nonce repeats?}
+
+Toy rule: $Z = (7k + 8N) \bmod 32$. Use key $101_2$ ($k=5$) for both messages.
+First message: $N=1$, $Z_1 = 01011$, $C_1 = 10010$. Now encrypt $M_2 = 10100$.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.45\linewidth}p{0.45\linewidth}@{}}
+\hline
+\textbf{Fresh nonce $N=2$} & \textbf{Repeated nonce $N=1$}\\
+\hline
+$Z_2 = (7\times5 + 8\times2) \bmod 32 = 51 \bmod 32 = 19 = 10011_2$ &
+The same key and nonce repeat $Z_1$: $Z_2 = Z_1 = 01011$\\
+$C_2 = 10100 \oplus 10011 = 00111$. Bob uses $N=2$ to rebuild $Z_2$. &
+$C_2 = 10100 \oplus 01011 = 11111$\\
+\hline
+\end{tabular}
+\end{center}
+
+\textbf{What does the repeated nonce reveal?}
+\begin{itemize}
+  \item The repeated keystream cancels, just like a reused one-time pad.
+  \item $C_1 \oplus C_2 = 10010 \oplus 11111 = 01101 = M_1 \oplus M_2$ (check: $11001 \oplus 10100 = 01101$).
+  \item Here, $N=2$ gives a different stream. The toy key still has only 8 possible values.
+\end{itemize}
+
+\subsubsection{Can you tell the two functions apart?}
+
+Toy rule: $F_k(x) = (7k + 8x) \bmod 32$. The hidden key in this example is $k=5$. In this example,
+$x$ is the nonce $N$ from the previous slide.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Query} & \textbf{World 0 $\cdot$ Keyed toy function} & \textbf{World 1 $\cdot$ Random function}\\
+\hline
+$x=1$         & 11 & 11 (example output) \\
+$x=2$         & 19 & 6 (example output) \\
+$x=1$ again   & 11 & 11 (same as before) \\
+\hline
+\end{tabular}
+\end{center}
+
+\textbf{What gives the toy function away?}
+\begin{itemize}
+  \item Query $x=1$ and $x=2$, then check whether $y_2 - y_1 \equiv 8 \pmod{32}$.
+  \item The toy rule always passes this check. A random function passes with probability $1/32$.
+\end{itemize}
+
+So the distinguisher says ``World 0'' iff the check passes. Its advantage is
+$\Pr[\text{pass}\mid W_0] - \Pr[\text{pass}\mid W_1] = 1 - \tfrac{1}{32} = \tfrac{31}{32}$ --- huge.
+The toy function is \emph{not} pseudorandom because its outputs have \emph{structure} (linear in
+$x$), regardless of the key. A real PRF must have no efficiently detectable structure.
+
+\subsubsection{Pseudorandom functions: the secret-key oracle}
+
+\begin{lstlisting}
+F_K : X -> Y
+F_K(x) = F(K, x)
+World 0: secret random K
+         answer F_K(x)
+World 1: one random function
+         answer f(x)
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Queries:} the attacker chooses $x$ and observes outputs.
+  \item \textbf{Repeat input:} both worlds return the same prior answer.
+  \item \textbf{Security:} efficient attackers should not distinguish the worlds.
+\end{itemize}
+
+\callout{A random function chooses a value for each input and keeps it. It does \emph{not} draw a fresh independent answer on every repeated query.}
+
+A \textbf{PRF} (pseudorandom function) is a keyed function that, with a random secret key, is
+computationally indistinguishable from a truly random function. Its use here: a stream cipher's
+keystream is $F_K(N, 0), F_K(N,1), \dots$ --- if $F$ is a PRF, the stream looks random, so the
+scheme behaves like a one-time pad against efficient attackers (as long as inputs never repeat).
+
+\subsubsection{Random function or random permutation?}
+
+Each column shows one possible mapping from 2-bit inputs to 2-bit outputs.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Input} & \textbf{Random function (PRF reference)} & \textbf{Random permutation (PRP reference)}\\
+\hline
+00 & 10 & 10 \\
+01 & 10 & 00 \\
+10 & 01 & 11 \\
+11 & 11 & 01 \\
+\hline
+\end{tabular}
+\end{center}
+
+\textbf{Can you recover the input from output 10?}
+\begin{itemize}
+  \item Random function: 00 and 01 both produce 10. This is a \emph{collision}.
+  \item Random permutation: only 00 produces 10, so the inverse is unique.
+  \item For two distinct inputs, the collision probability is $1/4$ for a random function and $0$ for a permutation.
+\end{itemize}
+
+(For $n$-bit outputs, the collision probability of two distinct inputs under a random function is
+$1/2^n$; here $n=2$.)
+
+\subsubsection{PRFs and PRPs: different reference objects}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\hline
+\textbf{Property} & \textbf{PRF} & \textbf{PRP / block cipher}\\
+\hline
+Forward map      & Efficient deterministic keyed function & Efficient keyed permutation \\
+Inverse          & Not required                          & Efficient inverse with the key \\
+Distinct inputs  & Outputs may collide                   & Outputs cannot collide \\
+Reference world  & One randomly selected function        & One randomly selected permutation \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A secure block cipher is a PRP. Using it as a PRF also requires query-volume limits for the block size.}
+
+\textbf{Why the limit (PRP/PRF switching, birthday bound):} a random function on $n$-bit outputs
+produces a collision after about $2^{n/2}$ queries; a permutation \emph{never} does. So after
+$\approx 2^{n/2}$ queries an attacker can tell AES (a PRP) from a random function by noticing the
+absence of collisions. For AES, $n=128$ $\Rightarrow$ stay well below $2^{64}$ blocks per key.
+For 64-bit blocks (DES, 3DES), $2^{32}$ blocks $=$ 32~GB --- a practical problem (the
+\emph{Sweet32} attack).
+
+\subsection{Part 4 --- AES Structure and the Scheme Boundary}
+
+\subsubsection{DES and AES parameters}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lccc@{}}
+\hline
+\textbf{Cipher} & \textbf{Key bits} & \textbf{Block bits} & \textbf{Rounds}\\
+\hline
+DES (historical) & 56  & 64  & 16 \\
+AES-128          & 128 & 128 & 10 \\
+AES-192          & 192 & 128 & 12 \\
+AES-256          & 256 & 128 & 14 \\
+\hline
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Key size:} length of the secret key used to encrypt and decrypt.
+  \item \textbf{Block size:} amount of data the cipher processes in one call. For AES, this is always 16 bytes.
+  \item \textbf{Rounds:} number of internal stages applied to each block. In AES, longer keys use more rounds.
+\end{itemize}
+
+DES is historical because a 56-bit key ($2^{56}$ keys) can be brute-forced (done in 1998 in days
+by special hardware), and its 64-bit block is too small (birthday bound above).
+
+\subsubsection{AES-128: encrypting one block}
+
+\begin{itemize}
+  \item Plaintext (16 bytes) is loaded \emph{column by column} into a $4\times4$ byte \textbf{state}:
+\[
+\begin{bmatrix} b_0 & b_4 & b_8 & b_{12}\\ b_1 & b_5 & b_9 & b_{13}\\ b_2 & b_6 & b_{10} & b_{14}\\ b_3 & b_7 & b_{11} & b_{15}\end{bmatrix}
+\]
+  \item \textbf{Before round 1:} AddRoundKey($K_0$).
+  \item \textbf{Rounds 1--9:} SubBytes $\to$ ShiftRows $\to$ MixColumns $\to$ AddRoundKey($K_r$).
+  \item \textbf{Round 10:} SubBytes $\to$ ShiftRows $\to$ AddRoundKey($K_{10}$) (\textbf{no MixColumns}).
+  \item Output: ciphertext, 16 bytes.
+\end{itemize}
+
+128-bit secret key $\to$ Key Expansion $\to$ $K_0, K_1, \dots, K_{10}$ (each 128 bits), i.e.\ 11
+round keys. XOR the plaintext state with $K_0$ first; Round 1 SubBytes uses that result.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Step} & \textbf{What it does} & \textbf{Purpose}\\
+\hline
+SubBytes    & non-linear byte substitution (S-box) & \emph{confusion} (non-linearity)\\
+ShiftRows   & rotates rows                         & \emph{diffusion} across columns\\
+MixColumns  & mixes the 4 bytes of each column     & \emph{diffusion} within a column\\
+AddRoundKey & XOR with round key                   & the only step that uses the key\\
+\hline
+\end{tabular}
+\end{center}
+After two rounds, every output byte depends on every input byte.
+
+\subsubsection{SubBytes: substitute every byte}
+
+Round 1 SubBytes uses the state after the initial AddRoundKey($K_0$). The fixed, reversible S-box
+replaces each byte in place (lookup: high nibble = row, low nibble = column).
+Left: the state \emph{after XOR with $K_0$}; right: the state \emph{after SubBytes}.
+
+\[
+\begin{bmatrix} \mathtt{00} & \mathtt{40} & \mathtt{80} & \mathtt{C0}\\ \mathtt{10} & \mathtt{50} & \mathtt{90} & \mathtt{D0}\\ \mathtt{20} & \mathtt{60} & \mathtt{A0} & \mathtt{E0}\\ \mathtt{30} & \mathtt{70} & \mathtt{B0} & \mathtt{F0} \end{bmatrix}
+\xrightarrow{\text{SubBytes}}
+\begin{bmatrix} \mathtt{63} & \mathtt{09} & \mathtt{CD} & \mathtt{BA}\\ \mathtt{CA} & \mathtt{53} & \mathtt{60} & \mathtt{70}\\ \mathtt{B7} & \mathtt{D0} & \mathtt{E0} & \mathtt{E1}\\ \mathtt{04} & \mathtt{51} & \mathtt{E7} & \mathtt{8C} \end{bmatrix}
+\]
+
+\begin{itemize}
+  \item Plaintext \texttt{0x11} $\oplus$ key byte \texttt{0x01} $=$ \texttt{0x10}.
+  \item \texttt{0x10} $\to$ row 1, column 0 $\to$ \texttt{0xCA}.
+  \item \texttt{0x10} is 16 in decimal; \texttt{0xCA} $= 12\times16 + 10 = 202$ in decimal.
+  \item The inverse S-box maps \texttt{0xCA} back to \texttt{0x10}.
+\end{itemize}
+
+\begin{center}
+\footnotesize\ttfamily
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{c|cccccccccccccccc}
+R/C & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & A & B & C & D & E & F\\ \hline
+0 & 63 & 7C & 77 & 7B & F2 & 6B & 6F & C5 & 30 & 01 & 67 & 2B & FE & D7 & AB & 76\\
+1 & CA & 82 & C9 & 7D & FA & 59 & 47 & F0 & AD & D4 & A2 & AF & 9C & A4 & 72 & C0\\
+2 & B7 & FD & 93 & 26 & 36 & 3F & F7 & CC & 34 & A5 & E5 & F1 & 71 & D8 & 31 & 15\\
+3 & 04 & C7 & 23 & C3 & 18 & 96 & 05 & 9A & 07 & 12 & 80 & E2 & EB & 27 & B2 & 75\\
+4 & 09 & 83 & 2C & 1A & 1B & 6E & 5A & A0 & 52 & 3B & D6 & B3 & 29 & E3 & 2F & 84\\
+5 & 53 & D1 & 00 & ED & 20 & FC & B1 & 5B & 6A & CB & BE & 39 & 4A & 4C & 58 & CF\\
+6 & D0 & EF & AA & FB & 43 & 4D & 33 & 85 & 45 & F9 & 02 & 7F & 50 & 3C & 9F & A8\\
+7 & 51 & A3 & 40 & 8F & 92 & 9D & 38 & F5 & BC & B6 & DA & 21 & 10 & FF & F3 & D2\\
+8 & CD & 0C & 13 & EC & 5F & 97 & 44 & 17 & C4 & A7 & 7E & 3D & 64 & 5D & 19 & 73\\
+9 & 60 & 81 & 4F & DC & 22 & 2A & 90 & 88 & 46 & EE & B8 & 14 & DE & 5E & 0B & DB\\
+A & E0 & 32 & 3A & 0A & 49 & 06 & 24 & 5C & C2 & D3 & AC & 62 & 91 & 95 & E4 & 79\\
+B & E7 & C8 & 37 & 6D & 8D & D5 & 4E & A9 & 6C & 56 & F4 & EA & 65 & 7A & AE & 08\\
+C & BA & 78 & 25 & 2E & 1C & A6 & B4 & C6 & E8 & DD & 74 & 1F & 4B & BD & 8B & 8A\\
+D & 70 & 3E & B5 & 66 & 48 & 03 & F6 & 0E & 61 & 35 & 57 & B9 & 86 & C1 & 1D & 9E\\
+E & E1 & F8 & 98 & 11 & 69 & D9 & 8E & 94 & 9B & 1E & 87 & E9 & CE & 55 & 28 & DF\\
+F & 8C & A1 & 89 & 0D & BF & E6 & 42 & 68 & 41 & 99 & 2D & 0F & B0 & 54 & BB & 16\\
+\end{tabular}
+\normalfont\normalsize
+\end{center}
+{\small S-box: FIPS 197, Table 4 $\cdot$ State example: AES-128, round 1 $\cdot$ Bytes in hexadecimal.}
+
+\paragraph{Example: Practice lookups.}
+\texttt{0x40} $\to$ row 4, col 0 $\to$ \texttt{09}. \quad
+\texttt{0xD0} $\to$ row D, col 0 $\to$ \texttt{70}. \quad
+\texttt{0x00} $\to$ \texttt{63} (note: the S-box has no fixed points, so even 0 changes).
+\smallskip
+
+\subsubsection{ShiftRows: rotate each row}
+
+Rotate rows 0, 1, 2, and 3 left by 0, 1, 2, and 3 byte positions, respectively. Bytes that pass the
+left edge wrap around to the right.
+
+\[
+\begin{bmatrix} \mathtt{63} & \mathtt{09} & \mathtt{CD} & \mathtt{BA}\\ \mathtt{CA} & \mathtt{53} & \mathtt{60} & \mathtt{70}\\ \mathtt{B7} & \mathtt{D0} & \mathtt{E0} & \mathtt{E1}\\ \mathtt{04} & \mathtt{51} & \mathtt{E7} & \mathtt{8C} \end{bmatrix}
+\xrightarrow{\text{ShiftRows}}
+\begin{bmatrix} \mathtt{63} & \mathtt{09} & \mathtt{CD} & \mathtt{BA}\\ \mathtt{53} & \mathtt{60} & \mathtt{70} & \mathtt{CA}\\ \mathtt{E0} & \mathtt{E1} & \mathtt{B7} & \mathtt{D0}\\ \mathtt{8C} & \mathtt{04} & \mathtt{51} & \mathtt{E7} \end{bmatrix}
+\]
+
+Example: row 1 rotates left by one byte: \texttt{CA 53 60 70} $\to$ \texttt{53 60 70 CA}.
+Column-wise state layout: $s[r,c] = \mathit{in}[r+4c]$. Symbolic ShiftRows illustration, not a
+complete AES round. (FIPS 197 (2001), Appendix C.1 $\cdot$ AES-128, round 1.)
+
+Effect: the four bytes of each column after ShiftRows come from four \emph{different} columns, so
+MixColumns then spreads them across the whole state.
+
+\subsubsection{MixColumns: combine the bytes in each column}
+
+Multiply each 4-byte column by the same matrix in $\mathrm{GF}(2^8)$. Each output byte depends on
+all four input bytes in that column. Field addition is XOR.
+
+\[
+\begin{bmatrix} \mathtt{02} & \mathtt{03} & \mathtt{01} & \mathtt{01}\\ \mathtt{01} & \mathtt{02} & \mathtt{03} & \mathtt{01}\\ \mathtt{01} & \mathtt{01} & \mathtt{02} & \mathtt{03}\\ \mathtt{03} & \mathtt{01} & \mathtt{01} & \mathtt{02} \end{bmatrix}
+\times
+\begin{bmatrix} \mathtt{63}\\ \mathtt{53}\\ \mathtt{E0}\\ \mathtt{8C} \end{bmatrix}
+=
+\begin{bmatrix} \mathtt{5F}\\ \mathtt{72}\\ \mathtt{64}\\ \mathtt{15} \end{bmatrix}
+\]
+
+Top output byte $= (\mathtt{02}\cdot\mathtt{63}) \oplus (\mathtt{03}\cdot\mathtt{53}) \oplus \mathtt{E0} \oplus \mathtt{8C} = \mathtt{C6} \oplus \mathtt{F5} \oplus \mathtt{E0} \oplus \mathtt{8C} = \mathtt{5F}$.
+AES reduces field products modulo $x^8 + x^4 + x^3 + x + 1$.
+
+\paragraph{Example: How to multiply in $\mathrm{GF}(2^8)$ by hand.}
+\begin{itemize}
+  \item \textbf{$\times 02$} (``xtime''): shift left by 1 bit; if the original top bit was 1, XOR with \texttt{1B}.\\
+        $\mathtt{02}\cdot\mathtt{63}$: $\texttt{63} = 0110\,0011 \to 1100\,0110 = \texttt{C6}$ (top bit was 0, no reduction).
+  \item \textbf{$\times 03$} $= (\times 02) \oplus (\times 01)$.\\
+        $\mathtt{02}\cdot\mathtt{53}$: $0101\,0011 \to 1010\,0110 = \texttt{A6}$; so $\mathtt{03}\cdot\mathtt{53} = \texttt{A6} \oplus \texttt{53} = \texttt{F5}$.
+  \item Sum with XOR: $\texttt{C6}\oplus\texttt{F5} = \texttt{33}$; $\texttt{33}\oplus\texttt{E0} = \texttt{D3}$; $\texttt{D3}\oplus\texttt{8C} = \texttt{5F}$. \checkmark
+  \item Reduction example: $\mathtt{02}\cdot\texttt{8C}$: $1000\,1100 \to 0001\,1000 = \texttt{18}$, top bit was 1 $\Rightarrow \texttt{18}\oplus\texttt{1B} = \texttt{03}$.
+\end{itemize}
+(\texttt{1B} comes from $x^8 \equiv x^4+x^3+x+1$, i.e.\ binary \texttt{0001 1011}.)
+\smallskip
+
+\subsubsection{AddRoundKey: XOR with the round key}
+
+XOR each byte in the state with the byte in the same position of the 128-bit round key. AES derives
+that round key from the original secret key.
+
+\[
+\begin{bmatrix} \mathtt{5F} & \mathtt{57} & \mathtt{F7} & \mathtt{1D}\\ \mathtt{72} & \mathtt{F5} & \mathtt{BE} & \mathtt{B9}\\ \mathtt{64} & \mathtt{BC} & \mathtt{3B} & \mathtt{F9}\\ \mathtt{15} & \mathtt{92} & \mathtt{29} & \mathtt{1A} \end{bmatrix}
+\oplus
+\begin{bmatrix} \mathtt{D6} & \mathtt{D2} & \mathtt{DA} & \mathtt{D6}\\ \mathtt{AA} & \mathtt{AF} & \mathtt{A6} & \mathtt{AB}\\ \mathtt{74} & \mathtt{72} & \mathtt{78} & \mathtt{76}\\ \mathtt{FD} & \mathtt{FA} & \mathtt{F1} & \mathtt{FE} \end{bmatrix}
+=
+\begin{bmatrix} \mathtt{89} & \mathtt{85} & \mathtt{2D} & \mathtt{CB}\\ \mathtt{D8} & \mathtt{5A} & \mathtt{18} & \mathtt{12}\\ \mathtt{10} & \mathtt{CE} & \mathtt{43} & \mathtt{8F}\\ \mathtt{E8} & \mathtt{68} & \mathtt{D8} & \mathtt{E4} \end{bmatrix}
+\]
+(State after MixColumns $\oplus$ round key $K_1$ $=$ state after AddRoundKey.)
+
+Example: the top-left byte becomes $\mathtt{5F} \oplus \mathtt{D6} = \mathtt{89}$. Applying the same round key again reverses
+this step: $\mathtt{89} \oplus \mathtt{D6} = \mathtt{5F}$. (FIPS 197 (2001), Appendix C.1.)
+
+\subsubsection{AES-128 key expansion: from $K_0$ to $K_1$}
+
+$K_0$ is the original 128-bit key. Key Expansion derives $K_1$ through $K_{10}$, each 128 bits.
+Use $K_0$ before round 1. In rounds 1--10, only AddRoundKey uses the round key.
+
+A \emph{word} is 4 bytes. Split $K_0$ into four words:
+$A = \texttt{00 01 02 03}$,\; $B = \texttt{04 05 06 07}$,\; $C = \texttt{08 09 0A 0B}$,\; $D = \texttt{0C 0D 0E 0F}$.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}llll@{}}
+\hline
+\textbf{Last word $D$} & \textbf{RotWord} & \textbf{SubWord} & \textbf{XOR with Rcon[1]}\\
+\hline
+\texttt{0C 0D 0E 0F} & \texttt{0D 0E 0F 0C} & \texttt{D7 AB 76 FE} & $T = $ \texttt{D6 AB 76 FE}\\
+Take the last 4 bytes & Rotate left by one byte & Apply the AES S-box & Rcon[1] $=$ \texttt{01 00 00 00}\\
+\hline
+\end{tabular}
+\end{center}
+
+Build $K_1$ from left to right. Each new word feeds the next XOR:
+\begin{center}
+\color{white}
+\begin{tabular}{@{}llll@{}}
+\hline
+$A' = A \oplus T$ & $B' = B \oplus A'$ & $C' = C \oplus B'$ & $D' = D \oplus C'$\\
+\hline
+\texttt{D6 AA 74 FD} & \texttt{D2 AF 72 FA} & \texttt{DA A6 78 F1} & \texttt{D6 AB 76 FE}\\
+\hline
+\end{tabular}
+\end{center}
+Repeat with the next round constant to derive $K_2$ through $K_{10}$ (FIPS 197, \S5.2).
+These four words are exactly the columns of $K_1$ used in the AddRoundKey example above.
+
+\paragraph{Example: Check one byte yourself.}
+$A'$ first byte: $\texttt{00} \oplus \texttt{D6} = \texttt{D6}$; second: $\texttt{01} \oplus \texttt{AB} = \texttt{AA}$.\\
+$B'$ first byte: $\texttt{04} \oplus \texttt{D6} = \texttt{D2}$.\\
+SubWord check from the S-box: $\texttt{0D} \to$ row 0 col D $= \texttt{D7}$; $\texttt{0C} \to \texttt{FE}$.\\
+Rcon values for AES-128: \texttt{01, 02, 04, 08, 10, 20, 40, 80, 1B, 36} (successive $\times 02$ in $\mathrm{GF}(2^8)$).
+\smallskip
+
+\subsubsection{Deployment security includes more than the primitive}
+
+A correct AES or ChaCha implementation is one dependency in a larger system.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\hline
+\textbf{Implementation} & Use maintained cryptographic libraries and appropriate leakage controls. \\
+\textbf{Keys}           & Generate and protect keys with suitable cryptographic randomness. \\
+\textbf{Parameters}     & Enforce nonce, counter, and data-volume requirements for the chosen scheme. \\
+\textbf{Protocol}       & Authenticate relevant context and handle failures without an insecure fallback. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Hardware acceleration can reduce some implementation risks. It does not fix nonce reuse, bad protocol design, or compromised endpoints.}
+
+Link to Session 10: table-based software AES leaks the key through cache side channels; AES-NI
+(hardware instructions) is constant-time and removes \emph{that} risk --- but nothing else on this list.
+Keys must come from a CSPRNG (e.g.\ \texttt{/dev/urandom}, \texttt{getrandom()}), never from
+\texttt{rand()} or time.
+
+\subsubsection{Primitives, guarantees, and limitations}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.16\linewidth}p{0.38\linewidth}p{0.36\linewidth}@{}}
+\hline
+\textbf{Primitive} & \textbf{Main idea} & \textbf{Important limit}\\
+\hline
+One-time pad   & Fresh uniform pad gives perfect secrecy        & Long one-use key, no integrity \\
+Stream cipher  & Short key selects pseudorandom stream          & Repeated stream leaks XOR relation \\
+PRF            & Looks like a random function to efficient observers & Inverse not required. No message scheme by itself. \\
+PRP / AES      & Looks like a random keyed permutation          & A block primitive needs a suitable scheme \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{The complete encryption scheme and its usage determine the claim. A primitive name alone is insufficient.}
+
+``We use AES-256'' says nothing about security: AES on each 16-byte block independently (ECB) is
+deterministic and fails IND-CPA. Session 12 covers how to build a scheme (mode) from AES.
+
+\subsection{Review --- Checkpoint: Evaluate a Proposed Encrypted-Report Scheme}
+\paragraph{Example: Sample evaluation.}
+\textbf{Proposal:} ``Alice and Bob share a 256-bit key. Each report is encrypted with ChaCha20
+using nonce $=0$, and the ciphertext is sent.'' \\
+\textbf{Evaluation:}
+\begin{enumerate}
+  \item Attacker model: CPA at least (attacker can influence report content).
+  \item Nonce is fixed $\Rightarrow$ every report uses the same keystream $\Rightarrow$
+        $C_1 \oplus C_2 = M_1 \oplus M_2$; one known report reveals the stream and all others. Not IND-CPA.
+  \item Even with fresh nonces: no integrity --- bit flips go undetected (malleable), no replay protection.
+  \item Fix: unique nonce per message under the key + authenticated encryption (Session 12).
+\end{enumerate}
+\smallskip
+
+\subsection{Review --- Exam Practice Questions}
+\begin{itemize}
+  \item \textbf{Q:} Order the four attack models and say what CCA excludes. \\
+        \textbf{A:} Ciphertext-only $<$ known-plaintext $<$ chosen-plaintext $<$ chosen-ciphertext; IND-CCA forbids decrypting the challenge ciphertext itself.
+  \item \textbf{Q:} Why can no deterministic scheme be IND-CPA? \\
+        \textbf{A:} Query $\mathrm{Enc}(K,M_0)$ and compare with the challenge: advantage $1/2$.
+  \item \textbf{Q:} $C_1 = \texttt{0110}$, $C_2 = \texttt{1010}$ under the same pad, $M_1 = \texttt{0011}$. Find $K$ and $M_2$. \\
+        \textbf{A:} $K = M_1\oplus C_1 = \texttt{0101}$; $M_2 = C_2 \oplus K = \texttt{1111}$ (check $M_1\oplus M_2 = \texttt{1100} = C_1\oplus C_2$).
+  \item \textbf{Q:} Does OTP provide integrity? \\
+        \textbf{A:} No: $C\oplus\delta$ decrypts to $M\oplus\delta$.
+  \item \textbf{Q:} PRF vs.\ PRP? \\
+        \textbf{A:} PRP is invertible and collision-free (block cipher); PRF need not be invertible and may collide. Using a PRP as a PRF is fine only well below $2^{n/2}$ queries.
+  \item \textbf{Q:} AES-128 rounds and which round lacks MixColumns? \\
+        \textbf{A:} 10 rounds (12 for AES-192, 14 for AES-256), 11 round keys; the last round has no MixColumns; an initial AddRoundKey($K_0$) comes first.
+  \item \textbf{Q:} Compute $\mathtt{02}\cdot\texttt{57}$ and $\mathtt{03}\cdot\texttt{57}$ in $\mathrm{GF}(2^8)$. \\
+        \textbf{A:} $\texttt{57} = 0101\,0111 \to 1010\,1110 = \texttt{AE}$; $\mathtt{03}\cdot\texttt{57} = \texttt{AE}\oplus\texttt{57} = \texttt{F9}$.
+\end{itemize}
+
+\subsection{References (Session 11)}
+\begin{itemize}
+  \item \textbf{Berkeley:} CS 161 Lectures 6 and 7 (Spring 2026). Textbook Ch.~5 and Sections 6.1--6.4: syntax, attack models, OTP, PRFs, and block ciphers.
+  \item \textbf{Stanford:} CS 155 Lecture 11: Cryptography Overview (2026). One-time pads, stream ciphers, AES, and the limits of encryption.
+  \item \textbf{Specs:} NIST FIPS 197 (2023 update): AES state, transformations, key expansion, and round counts. RFC 8439: IETF ChaCha20 parameters.
+  \item \textbf{Practice:} Washington CSE 484 Section 3: Symmetric Encryption (2025). Prior-term symmetric-cipher slides: attack models and AES structure.
+\end{itemize}
+
+\callout{Next (Session~12): complete encryption schemes from today's primitives --- \textbf{Modes} (compare ECB, CBC, and CTR behavior), \textbf{Parameters} (analyze IV and nonce requirements), \textbf{Failures} (padding oracles and repeated nonces), and \textbf{AEAD} (combine confidentiality with integrity and authenticated context). Review for today: name the attacker model, trace the XOR relation, and separate a primitive from a complete scheme.}
+
+\newpage
+%=================================================
+\section{Block-Cipher Modes, Padding Oracles, and AEAD}
+%=================================================
+
+\subsection{Session Outline}
+
+Session~11 introduced one-time pads, computational security, PRFs/PRPs, and the AES block primitive. This session builds complete encryption schemes from that primitive, shows how they fail, and adds authentication.
+\begin{itemize}
+  \item \textbf{Part 1:} ECB, CBC, CTR, and their dataflow.
+  \item \textbf{Part 2:} IVs, nonces, reuse failures, and PKCS\#7.
+  \item \textbf{Part 3:} Malleability, padding oracles, and byte recovery.
+  \item \textbf{Part 4:} AEAD, AES-GCM, ChaCha20-Poly1305, and safe use.
+  \item \textbf{Checkpoint:} review an encrypted-report protocol.
+\end{itemize}
+
+\subsection{Running Example: An Encrypted Report Protocol}
+
+Alice sends a multi-block research report to Bob under a shared secret key.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.74\linewidth}@{}}
+\hline
+\textbf{Data}      & A confidential report of arbitrary byte length. \\
+\textbf{Attacker}  & Can observe, change, replay, and submit records to a receiver. \\
+\textbf{Policy}    & Protect the report and bind its project and protocol context. \\
+\textbf{Questions} & Which mode, public parameters, authentication, and receive order are needed? \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A secure block primitive does not by itself provide a secure message protocol.}
+
+AES (a PRP) encrypts exactly 16 bytes deterministically. A report is arbitrary length and must be
+encrypted securely many times under one key. A \textbf{mode of operation} turns the block cipher
+into an encryption \emph{scheme}; authentication and protocol rules turn that into a secure
+\emph{protocol}.
+
+Notation: $E_K$ = block cipher encryption (AES), $D_K$ = its inverse, $M_i$/$C_i$ = $i$-th
+16-byte plaintext/ciphertext block.
+
+\subsection{Part 1 --- Block-Cipher Modes: ECB, CBC, and CTR}
+
+\subsubsection{ECB exposes repeated plaintext blocks}
+
+ECB (Electronic Codebook): $C_i = E_K(M_i)$, each block independently.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lcc@{}}
+\hline
+\textbf{Block} & \textbf{Plaintext block} & \textbf{ECB ciphertext block}\\
+\hline
+1 & A & X \\
+2 & B & Y \\
+3 & A & X \\
+4 & C & Z \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{For a fixed key, equal plaintext blocks give equal ciphertext blocks, even within one message.}
+
+\paragraph{Example: ECB penguin and IND-CPA.}
+Encrypting a bitmap image in ECB: areas of uniform colour become identical ciphertext blocks, so
+the outline of the image (the famous ``ECB penguin'') is still visible. ECB is deterministic,
+so it fails IND-CPA exactly as in Session 11 (query $M_0$, compare). Even with a single message,
+choose $M_0 = AA$ (two equal blocks) and $M_1 = AB$: the challenge has two equal blocks iff $b=0$.
+\smallskip
+
+\subsubsection{CBC encryption: ciphertext creates the next dependency}
+
+CBC (Cipher Block Chaining): $C_0 = \mathrm{IV}$, \quad $C_i = E_K(M_i \oplus C_{i-1})$.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Block 1} & \textbf{Block 2} & \textbf{Block 3}\\
+\hline
+$C_1 = E_K(M_1 \oplus C_0)$, $C_0=\mathrm{IV}$ & $C_2 = E_K(M_2 \oplus C_1)$ & $C_3 = E_K(M_3 \oplus C_2)$ \\
+start from the IV & requires $C_1$ & requires $C_2$\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Each encryption step needs the preceding ciphertext block. CBC encryption is \textbf{sequential} across this chain.}
+
+The XOR with the previous ciphertext block (random-looking) ``randomizes'' each input to $E_K$, so
+equal plaintext blocks give different ciphertext blocks --- unlike ECB.
+
+\subsubsection{CBC decryption can run in parallel}
+
+$i$ is the block number. For AES, each block is 16 bytes. $C_i$: ciphertext block $i$.
+$C_{i-1}$: previous ciphertext block ($C_0 = \mathrm{IV}$). $I_i$: intermediate value.
+$M_i$: recovered plaintext block $i$.
+
+\[
+I_i = D_K(C_i), \qquad M_i = I_i \oplus C_{i-1}
+\]
+
+\begin{enumerate}
+  \item \textbf{Decrypt:} decrypt $C_i$ with key $K$. $I_i$ is the intermediate output, before the CBC XOR.
+  \item \textbf{XOR:} XOR $I_i$ with $C_{i-1}$ to recover $M_i$, the original plaintext block.
+  \item \textbf{Block 1:} for $M_1$, use the IV in place of a previous ciphertext block.
+\end{enumerate}
+
+Example (block 2): $I_2 = D_K(C_2)$, $M_2 = I_2 \oplus C_1$.
+
+\emph{Why XOR?} Encryption XORed $M_i$ with $C_{i-1}$ before applying AES.
+
+\callout{The ciphertext blocks are already inputs to decryption. To recover $M_2$, we need $C_1$ and $C_2$, but we do not need to recover $M_1$ first.}
+
+Also useful: a corrupted $C_i$ garbles $M_i$ completely and flips the corresponding bits of
+$M_{i+1}$; all later blocks decrypt correctly (\emph{limited error propagation}). The intermediate
+value $I_i$ is the key concept for the padding-oracle attack in Part 3.
+
+\subsubsection{CTR encryption: independent counter inputs}
+
+CTR (Counter mode) turns the block cipher into a stream cipher:
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Counter block 1} & \textbf{Counter block 2} & \textbf{Counter block 3}\\
+\hline
+$T_1 = \mathrm{Encode}(N,1)$ & $T_2 = \mathrm{Encode}(N,2)$ & $T_3 = \mathrm{Encode}(N,3)$\\
+$Z_1 = E_K(T_1)$ & $Z_2 = E_K(T_2)$ & $Z_3 = E_K(T_3)$\\
+$C_1 = M_1 \oplus Z_1$ & $C_2 = M_2 \oplus Z_2$ & $C_3 = M_3 \oplus Z_3$\\
+independent stream block & independent stream block & independent stream block\\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Counter blocks must stay distinct under the key, \textbf{across every message}. No previous ciphertext is needed.}
+
+Properties: encryption and decryption are the same operation ($M_i = C_i \oplus E_K(T_i)$), only
+$E_K$ is needed (never $D_K$), fully parallel, random access to any block, and no padding (the last
+keystream block is truncated). Example: with a 96-bit nonce and 32-bit counter, message 1 uses
+$(N_1,1),(N_1,2),\dots$ and message 2 must use a different $N_2$ --- otherwise $T$ values repeat.
+
+\subsubsection{Comparison of confidentiality modes}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.08\linewidth}p{0.38\linewidth}p{0.44\linewidth}@{}}
+\hline
+\textbf{Mode} & \textbf{Dataflow or processing} & \textbf{Important limitation}\\
+\hline
+ECB & Independent fixed-size blocks                      & Repeated plaintext blocks stay visible \\
+CBC & Encryption sequential, decryption parallel         & Conventional use needs padding and an unpredictable IV \\
+CTR & Parallel encryption and decryption, no block padding & Counter blocks cannot repeat under the key \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Parallelism and padding are mode properties. \textbf{None} of these raw modes authenticates a complete message.}
+
+\subsection{Part 2 --- IVs, Nonces, Reuse Failures, and Padding}
+
+\subsubsection{Choosing an IV or nonce}
+
+\begin{itemize}
+  \item \textbf{IV} (Initialization Vector) sets the starting state. In CBC, the first block uses the IV.
+  \item \textbf{Nonce} (Number used ONCE) is used once per key in modes such as GCM.
+  \item Both can be public. In CTR, the nonce helps form the starting counter block.
+\end{itemize}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}p{0.22\linewidth}p{0.68\linewidth}@{}}
+\hline
+\textbf{CBC} & The IV must be \textbf{unpredictable} to an attacker before the attacker can choose the plaintext. \\
+\textbf{CTR} & Each AES input built from the nonce and counter must be \textbf{unique} for the key, even across messages. \\
+\textbf{AES-GCM and ChaCha20-Poly1305} & Use a \textbf{fresh nonce} for every message encrypted with the same key. \\
+\textbf{What is AEAD?} & Authenticated Encryption with Associated Data. It encrypts the message and authenticates it along with any associated data, such as a readable project ID. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{A counter that never repeats can supply GCM nonces. A freshly generated random IV gives CBC unpredictability.}
+
+\paragraph{Example: Why CBC needs \emph{unpredictable}, not just unique.}
+Suppose IVs are a counter, so the attacker knows the next IV $\mathrm{IV}_2$. It suspects an
+earlier message (with $\mathrm{IV}_1$) had first block $M^\ast$ (e.g.\ ``YES''). It asks Alice to
+encrypt $P = M^\ast \oplus \mathrm{IV}_1 \oplus \mathrm{IV}_2$. Then
+$E_K(P \oplus \mathrm{IV}_2) = E_K(M^\ast \oplus \mathrm{IV}_1)$, which equals the earlier $C_1$
+iff the guess is right. (This is the idea behind the BEAST attack on TLS 1.0, which used the last
+ciphertext block of the previous record as the next IV.) For CTR, predictability is fine --- only
+\emph{uniqueness} of counter blocks matters.
+\smallskip
+
+\subsubsection{CTR reuse repeats the keystream}
+
+\begin{lstlisting}
+C1 = M1 XOR Z
+C2 = M2 XOR Z
+C1 XOR C2 = M1 XOR M2
+
+M1 = 0xF0, M2 = 0x0F
+Z  = 0xAC
+C1 = 0x5C, C2 = 0xA3
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Reuse:} same counter input under the same key.
+  \item \textbf{Cancellation:} $Z$ disappears from the ciphertext XOR ($\texttt{5C}\oplus\texttt{A3} = \texttt{FF} = \texttt{F0}\oplus\texttt{0F}$).
+  \item \textbf{Known message:} a known plaintext exposes that stream segment ($Z = M_1 \oplus C_1$).
+\end{itemize}
+
+\callout{The plaintext relation already breaks confidentiality. Knowing one message can reveal the other over the repeated segment.}
+
+This is exactly the two-time-pad problem from Session 11.
+
+\subsubsection{CBC IV reuse exposes a shared message prefix}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lcc@{}}
+\hline
+\textbf{Position} & \textbf{Message 1} & \textbf{Message 2}\\
+\hline
+IV      & R & R \\
+Block 1 & Plaintext A $\to$ Ciphertext X & Plaintext A $\to$ Ciphertext X \\
+Block 2 & Plaintext B $\to$ Ciphertext Y & Plaintext B $\to$ Ciphertext Y \\
+Block 3 & Plaintext C $\to$ Ciphertext Z & Plaintext D $\to$ Ciphertext W \\
+\hline
+\end{tabular}
+\end{center}
+
+Illustrative full-block labels under one fixed key and reused IV. Common prefix blocks produce
+common ciphertext blocks. After the first differing block, the chain diverges and the rest looks
+unrelated. Compare: CBC IV reuse leaks \emph{equality of prefixes} (like ECB, but only up to the
+first difference); CTR nonce reuse leaks the \emph{XOR of entire messages} --- much worse.
+
+\subsubsection{PKCS\#7 padding for AES-CBC}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Plaintext length} & \textbf{Appended bytes (hex)} & \textbf{Padding reason}\\
+\hline
+13 bytes & \texttt{03 03 03}             & Three bytes complete the block \\
+15 bytes & \texttt{01}                   & One byte completes the block \\
+16 bytes & \texttt{10} repeated 16 times & Aligned input still needs a padding block \\
+0 bytes  & \texttt{10} repeated 16 times & The empty message gets one padding block \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{If $p$ bytes are needed, append $p$ copies of byte value $p$. A complete block still receives a whole padding block.}
+
+Formula: $p = 16 - (\text{len} \bmod 16)$, so $p \in \{1,\dots,16\}$ (\texttt{0x10} = 16).
+\textbf{Why always pad?} The receiver removes padding by reading the last byte $p$ and stripping
+$p$ bytes. If a 16-byte message ending in \texttt{01} were not padded, the receiver would wrongly
+strip its last byte --- so padding must be unambiguous.
+
+\textbf{Unpadding check} (the source of the oracle): read last byte $p$; valid iff
+$1 \le p \le 16$ and the last $p$ bytes all equal $p$. E.g.\ \texttt{...41 42 02 02} valid;
+\texttt{...41 42 03 02} invalid; \texttt{...00} invalid.
+
+\subsection{Part 3 --- Malleability and Padding-Oracle Leakage}
+
+\subsubsection{Why bit flipping matters for message integrity}
+
+A bit flip changes 0 to 1 or 1 to 0. An XOR mask selects which bits to flip: a 1 flips the bit and
+a 0 leaves it unchanged.
+
+\begin{lstlisting}
+Original bits   0110
+XOR mask        0001
+                ----
+Result          0111      // Only the last bit flips.
+\end{lstlisting}
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.70\linewidth}@{}}
+\hline
+\textbf{Confidentiality} & Can someone read the message without the key? \\
+\textbf{Integrity}       & Will the receiver detect and reject tampering? \\
+\textbf{Why it matters}  & Some modes allow predictable changes to the decrypted message without revealing what it says. \\
+\hline
+\end{tabular}
+\end{center}
+
+This ability to cause predictable changes is called \textbf{malleability}.
+
+\callout{Authenticated encryption adds the missing check. The receiver verifies a tag before accepting the plaintext.}
+
+\paragraph{Example: Bit flipping in CTR and CBC.}
+\textbf{CTR:} $C_i' = C_i \oplus \delta \Rightarrow M_i' = M_i \oplus \delta$ (exactly like OTP).
+If a record is \texttt{role=user\_} and the attacker knows the format, XOR
+$\delta = \texttt{"user\_"} \oplus \texttt{"admin"}$ at that position $\Rightarrow$ Bob decrypts
+\texttt{role=admin}.\\[2pt]
+\textbf{CBC:} since $M_i = D_K(C_i) \oplus C_{i-1}$, flipping bit $j$ of $C_{i-1}$ flips bit $j$
+of $M_i$ exactly; the price is that $M_{i-1}$ becomes random garbage. Flipping bits of the IV
+changes $M_1$ with \emph{no} garbage at all. The padding-oracle attack exploits precisely this
+controlled change.
+\smallskip
+
+\subsubsection{A vulnerable padding-oracle receive path}
+
+\begin{enumerate}
+  \item \textbf{Decrypt (modified ciphertext):} the receiver processes an attacker-submitted CBC record \emph{before authentication}.
+  \item \textbf{Check padding (observable predicate):} invalid padding causes a distinguishable response or a timing difference.
+  \item \textbf{Continue validation (no plaintext return needed):} valid padding reaches a different response path, even if a later check fails.
+\end{enumerate}
+
+\callout{The oracle reveals a \emph{property} of decrypted data. A matching public error string alone may not remove the timing channel.}
+
+An \textbf{oracle} here is anything that answers ``was the padding valid?'' for ciphertexts the
+attacker chooses: different error messages (\texttt{PaddingError} vs.\ \texttt{MACError}),
+different HTTP codes, or merely different response times (e.g.\ the MAC check runs only after
+valid padding --- Lucky Thirteen on TLS). This is a chosen-ciphertext attack (Session 11): it breaks
+CBC even though CBC is IND-CPA secure.
+
+\subsubsection{One-byte recovery through padding validity}
+
+\begin{lstlisting}
+I = D_K(C_i)              /* unknown */
+P'_last = I_last XOR x
+
+confirmed 0x01 pad at x = 0x2B
+I_last = 0x2B XOR 0x01 = 0x2A
+original predecessor = 0xA6
+P_last = 0x2A XOR 0xA6 = 0x8C
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Target:} keep $C_i$ fixed and make it the last block.
+  \item \textbf{Probe:} change its predecessor's final byte to $x$.
+  \item \textbf{Recovery:} valid padding constrains the intermediate byte.
+\end{itemize}
+
+\callout{A confirmed one-byte padding response reveals $I_{\text{last}}$, then the original plaintext byte. The AES key remains unknown.}
+
+\paragraph{Example: The attack step by step.}
+\begin{enumerate}
+  \item Attacker submits the two-block record $(C', C_i)$ where $C'$ is a block it controls (its last byte is $x$).
+  \item The receiver computes $P' = D_K(C_i) \oplus C' = I \oplus C'$ and checks padding.
+  \item Try $x = \texttt{00}, \texttt{01}, \dots, \texttt{FF}$ (at most 256 queries). For most $x$ the padding is invalid. When the oracle says ``valid'', most likely $P'_{\text{last}} = \texttt{01}$, so $I_{\text{last}} = x \oplus \texttt{01}$.
+  \item The real plaintext uses the real predecessor: $P_{\text{last}} = I_{\text{last}} \oplus C_{i-1,\text{last}}$.
+\end{enumerate}
+With the slide's numbers: valid at $x=\texttt{2B}$ $\Rightarrow$ $I_{\text{last}} = \texttt{2A}$;
+real predecessor byte \texttt{A6} $\Rightarrow$ $P_{\text{last}} = \texttt{2A}\oplus\texttt{A6} = \texttt{8C}$.\\[2pt]
+\emph{False positive:} if the second-to-last byte of $P'$ happens to be \texttt{02}, then
+$P'_{\text{last}} = \texttt{02}$ is also valid padding. Confirm by changing the second-to-last
+byte of $C'$ and querying again: a true \texttt{01} pad stays valid.
+\smallskip
+
+\subsubsection{More bytes, and the enforcement that stops the oracle}
+
+The attack combines CBC algebra with repeated validity observations.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\hline
+\textbf{Extend}       & Force \texttt{02 02}, then \texttt{03 03 03}, recovering earlier bytes in turn. \\
+\textbf{Prevent}      & Authenticate protected record data before exposing padding-dependent behavior. \\
+\textbf{Failure path} & Suppress distinguishable secret-dependent errors and timing. \\
+\textbf{Application}  & Do not consume decrypted data until authentication succeeds. \\
+\hline
+\end{tabular}
+\end{center}
+
+\callout{Uniform errors help, but authenticated processing and safe plaintext release are the essential boundaries.}
+
+\paragraph{Example: Extending to the second byte.}
+Knowing $I_{15}$ (last byte), set $C'_{15} = I_{15} \oplus \texttt{02}$ so that
+$P'_{15} = \texttt{02}$. Now try all values for $C'_{14}$; valid padding means $P'_{14} = \texttt{02}$,
+so $I_{14} = C'_{14} \oplus \texttt{02}$. Then target \texttt{03 03 03}, etc. Cost: $\le 256$
+queries per byte, $\le 16 \times 256 = 4096$ per block (about 128 per byte on average). Repeat for
+every block (using the real $C_{i-1}$, or the IV for block 1) to decrypt the whole message ---
+without ever learning $K$.
+\smallskip
+
+\subsection{Part 4 --- AEAD and Safe Authenticated Processing}
+
+\subsubsection{AEAD: plaintext or failure}
+
+\begin{lstlisting}
+(C, T) = Seal(K, N, M, A)
+M = Open(K, N, C, A, T)
+
+if authentication fails:
+    return FAIL
+/* no plaintext to application */
+\end{lstlisting}
+
+\begin{itemize}
+  \item $M$: confidential payload.
+  \item $A$: associated data --- authenticated, \emph{visible} (not encrypted).
+  \item $T$: authentication tag for the protected record.
+\end{itemize}
+
+\callout{Open succeeds only when the supplied record authenticates. Reject failure without publishing tentative plaintext.}
+
+\paragraph{Example: Associated data in the report protocol.}
+$A$ = ``\texttt{project=42, protocol=v2, msgtype=report}''. The relay needs to read the project ID
+(so it is not encrypted), but if an attacker changes it to project 17 (or moves the ciphertext to
+another project's context), \texttt{Open} fails because the tag covers $A$. AEAD provides
+confidentiality of $M$ \emph{and} integrity of $(N, A, C)$ $\Rightarrow$ IND-CCA security; this is
+what kills the padding oracle and bit-flipping attacks.
+\smallskip
+
+\subsubsection{Encrypt-then-MAC: an authenticated composition}
+
+\begin{enumerate}
+  \item \textbf{Encrypt (encryption key $K_E$):} use a confidentiality-secure scheme with its required public parameters.
+  \item \textbf{Authenticate record (authentication key $K_I$):} authenticate the full record with a separate MAC key, including IV and ciphertext.
+  \item \textbf{Verify before use (verified record only):} verify the tag first. Reject invalid input before decryption or parsing.
+\end{enumerate}
+
+\callout{This composition depends on suitable primitives, key separation, and complete authentication of the chosen record encoding.}
+
+$C = \mathrm{Enc}_{K_E}(M)$, $T = \mathrm{MAC}_{K_I}(\mathrm{IV} \| C \| A)$; receiver checks $T$
+\emph{first}, and decrypts only if valid. Since invalid ciphertexts are rejected before decryption,
+the attacker never gets a padding oracle.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Composition} & \textbf{Tag over} & \textbf{Verdict}\\
+\hline
+Encrypt-then-MAC & ciphertext (+IV, AD) & recommended; verify before decrypt \\
+MAC-then-Encrypt & plaintext, then encrypt both & must decrypt first $\Rightarrow$ padding oracles (old TLS CBC) \\
+Encrypt-and-MAC  & plaintext, tag sent in clear & a deterministic MAC can leak equal plaintexts \\
+\hline
+\end{tabular}
+\end{center}
+
+Common mistakes: forgetting to MAC the IV (attacker flips IV bits to change $M_1$), reusing the
+same key for encryption and MAC, ambiguous encoding of $A\|C$ (lengths must be encoded).
+
+\subsubsection{AES-GCM: counter encryption and a bound tag}
+
+\begin{enumerate}
+  \item \textbf{Counter encryption (confidentiality):} AES counter blocks produce a stream to XOR with $M$. The result is ciphertext $C$.
+  \item \textbf{GHASH (record binding):} a keyed polynomial calculation combines AAD, $C$, and their encoded lengths.
+  \item \textbf{Authentication tag (verify before release):} a nonce-derived AES value masks the GHASH result to produce tag $T$.
+\end{enumerate}
+
+\callout{Nonce reuse repeats the stream and tag-related material. It can compromise \textbf{both} secrecy and authentication.}
+
+Details for understanding: hash key $H = E_K(0^{128})$; with a 96-bit nonce,
+$J_0 = N \| 0^{31}1$; encryption uses counters $J_0{+}1, J_0{+}2,\dots$ (CTR mode);
+$T = \mathrm{GHASH}_H(A, C) \oplus E_K(J_0)$. GCM = CTR (confidentiality) + polynomial MAC
+(integrity). If a nonce repeats, (1) the CTR stream repeats $\Rightarrow$ $M_1\oplus M_2$ leaks;
+(2) the two tags share the mask $E_K(J_0)$, which cancels when XORed, leaving an equation in $H$ the
+attacker can solve $\Rightarrow$ it can then \emph{forge} tags for any message.
+
+\subsubsection{IETF ChaCha20-Poly1305: one integrated construction}
+
+\begin{enumerate}
+  \item \textbf{One-time MAC key (derived per nonce):} ChaCha20 block counter 0 derives the one-time Poly1305 key for $K$ and $N$.
+  \item \textbf{Stream encryption (payload confidentiality):} ChaCha20 starts at counter 1. Its stream XORs with $M$ to produce ciphertext $C$.
+  \item \textbf{Poly1305 tag (128-bit tag):} Poly1305 authenticates AAD, ciphertext, and encoded lengths.
+\end{enumerate}
+
+\callout{The IETF construction uses a 256-bit key and a 96-bit nonce. Repeating the nonce repeats the stream \emph{and} the one-time MAC key.}
+
+Poly1305 is a \emph{one-time} MAC: secure only if each key authenticates one message. Two messages
+under the same Poly1305 key let the attacker solve for the key and forge. ChaCha20-Poly1305 is
+popular where AES hardware is absent (phones) because it is fast and constant-time in software.
+
+\begin{center}
+\color{white}
+\begin{tabular}{@{}lll@{}}
+\hline
+ & \textbf{AES-GCM} & \textbf{ChaCha20-Poly1305}\\
+\hline
+Cipher part & AES in CTR mode & ChaCha20 stream (counter from 1) \\
+MAC part    & GHASH, $H = E_K(0)$, masked by $E_K(J_0)$ & Poly1305 with key from block 0 \\
+Key / nonce & 128/256-bit key, 96-bit nonce & 256-bit key, 96-bit nonce \\
+Tag         & 128 bits & 128 bits \\
+Nonce reuse & leaks $M_1\oplus M_2$ + enables forgery & leaks $M_1\oplus M_2$ + enables forgery \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsubsection{Nonce allocation must survive the system lifecycle}
+
+\begin{lstlisting}
+N = sender_id || sequence
+/* one example 96-bit layout */
+/* 32 bits     +    64 bits */
+
+reserve a fresh sequence value
+Seal(K, N, M, A)
+never reset sequence under K
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Senders:} each sender ID is unique under the key.
+  \item \textbf{Restarts:} durable allocation avoids old values.
+  \item \textbf{Limits:} rotate keys before wrap or usage limits.
+\end{itemize}
+
+\callout{Nonce uniqueness is a \textbf{system property} across every encryptor using the key, including retries and recovery.}
+
+\paragraph{Example: How nonce reuse happens in practice.}
+\begin{itemize}
+  \item A server keeps its counter in RAM, crashes, restarts at 0 with the same key $\Rightarrow$ reuse. Fix: persist (``reserve'') a block of sequence numbers to disk before use.
+  \item Two servers share a key and both count from 0 $\Rightarrow$ reuse. Fix: a distinct \texttt{sender\_id} prefix.
+  \item A VM snapshot is restored twice $\Rightarrow$ both copies continue from the same counter.
+  \item Random 96-bit nonces: by the birthday bound a collision becomes likely around $2^{48}$ messages, so NIST limits random-nonce GCM to $2^{32}$ messages per key.
+\end{itemize}
+\smallskip
+
+\subsubsection{Safe receive processing includes the application boundary}
+
+\begin{enumerate}
+  \item \textbf{Bounded input (untrusted record):} parse only the outer framing and enforce supported lengths and algorithms.
+  \item \textbf{Authenticated Open (no tentative plaintext):} pass the expected context to a vetted AEAD API. Reject FAIL.
+  \item \textbf{Authorized use (context and policy checks):} after success, enforce replay and authorization policy. Use only the verified report.
+\end{enumerate}
+
+\callout{A valid tag does not authorize every action or establish that the record is fresh.}
+
+The tag proves ``someone holding $K$ produced exactly this $(N, A, C)$''. It does not prove the
+record is new: an attacker can \emph{replay} an old valid record. Replay defence: the receiver
+tracks the highest sequence number accepted per sender (or a sliding window) and rejects older
+ones. Authorization (``may this sender submit a report for project 42?'') is a separate policy check.
+``Expected context'' means the receiver builds $A$ from \emph{its own} expectations (project,
+protocol version, direction), not from attacker-supplied fields.
+
+\subsection{Review --- Checkpoint: An Encrypted-Report Protocol}
+\paragraph{Example: Sample review.}
+\textbf{Proposal:} ``AES-256-CBC with a fixed IV of zeros, PKCS\#7 padding; the server replies
+\texttt{BAD\_PADDING} or \texttt{BAD\_REPORT}.'' \\
+\textbf{Problems:}
+\begin{enumerate}
+  \item Fixed IV $\Rightarrow$ reports with a common prefix have common ciphertext prefixes (and it is predictable $\Rightarrow$ not CPA-secure).
+  \item No authentication $\Rightarrow$ malleable (bit flips in $C_{i-1}$ change $M_i$).
+  \item Distinct errors $\Rightarrow$ padding oracle $\Rightarrow$ full decryption in $\le 4096$ queries per block.
+  \item No sequence numbers $\Rightarrow$ replay.
+\end{enumerate}
+\textbf{Fix:} AES-GCM or ChaCha20-Poly1305 with nonce $=$ \texttt{sender\_id} $\|$ durable
+sequence, $A$ = project ID + protocol version; \texttt{Open} before any parsing; a single failure
+response; reject sequence numbers $\le$ last accepted; then authorization checks; rotate keys before limits.
+\smallskip
+
+\subsection{Review --- Exam Practice Questions}
+\begin{itemize}
+  \item \textbf{Q:} Write CBC encryption/decryption and say which is parallel. \\
+        \textbf{A:} $C_i = E_K(M_i\oplus C_{i-1})$ (sequential); $M_i = D_K(C_i)\oplus C_{i-1}$ (parallel). $C_0 = \mathrm{IV}$.
+  \item \textbf{Q:} IV/nonce requirement for CBC vs.\ CTR vs.\ GCM? \\
+        \textbf{A:} CBC: unpredictable (random). CTR: every counter block unique under the key. GCM/ChaCha20-Poly1305: nonce never reused under the key.
+  \item \textbf{Q:} PKCS\#7 padding of a 10-byte and a 32-byte message? \\
+        \textbf{A:} 10 bytes: six \texttt{06} bytes. 32 bytes: a full extra block of sixteen \texttt{10} bytes.
+  \item \textbf{Q:} Padding oracle: valid at $x=\texttt{5E}$, real predecessor byte \texttt{33}. Plaintext byte? \\
+        \textbf{A:} $I = \texttt{5E}\oplus\texttt{01} = \texttt{5F}$; $P = \texttt{5F}\oplus\texttt{33} = \texttt{6C}$ (`\texttt{l}').
+  \item \textbf{Q:} Does making all error messages identical fully fix padding oracles? \\
+        \textbf{A:} No --- timing can still differ. Real fix: authenticate (EtM/AEAD) before decryption/unpadding; release no unverified plaintext.
+  \item \textbf{Q:} What does GCM nonce reuse break? \\
+        \textbf{A:} Confidentiality (repeated CTR stream) and authenticity (attacker recovers $H$ and forges).
+  \item \textbf{Q:} After \texttt{Open} succeeds, what is still unchecked? \\
+        \textbf{A:} Freshness (replay) and authorization of the requested action.
+\end{itemize}
+
+\subsection{References (Session 12)}
+\begin{itemize}
+  \item \textbf{Berkeley:} CS 161 Lecture 8 (Spring 2026). Textbook Sections 6.5--6.9: block-cipher modes, parallelism, padding, and IV reuse.
+  \item \textbf{Stanford:} CS 255: How to Use a Block Cipher and CPA Security (2026). Boneh's online-course Authenticated Encryption slides: CBC padding attacks and safe release.
+  \item \textbf{Specs:} NIST SP 800-38A: ECB/CBC/CTR and IV requirements. SP 800-38D: GCM and nonce discipline. RFC 8439: ChaCha20-Poly1305.
+  \item \textbf{Context:} Prior-term symmetric-cipher slides, pp.~78--94: mode diagrams, IVs, feedback modes, CTR, and padding.
+\end{itemize}
+
+\callout{Next (Session~13): the integrity and randomness tools used by these constructions --- \textbf{Hashes} (collision resistance and the birthday bound), \textbf{MACs} (HMAC and unforgeability under chosen-message attacks), \textbf{Pitfalls} (length extension and unsafe ad hoc authentication), and \textbf{Randomness} (CSPRNGs, entropy, and key-generation failures). Review for today: trace the mode, state its parameter rule, identify the oracle, and locate the authentication boundary.}
+
+\newpage
+%=================================================
 \section{Code Appendix --- Session 4 and 5 Examples}
 \label{sec:code}
 %=================================================
