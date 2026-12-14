@@ -1933,57 +1933,492 @@ x=g_1=\frac{x^3+y^3+3}{6},\qquad y=g_2=\frac{x^3-y^3+2}{6}.
 \end{itemize}
 Solution: $x\approx0.53237$, $y\approx0.35126$.
 %=================================================
-\section{Exam Cheat Sheet (Sections 1--4)}
+\section{Interpolation and Polynomial Approximation}\label{sec:interp}
 %=================================================
 
-\subsection{Errors}
+\subsection{Overview}
+
+The Taylor polynomial (Section~3) approximates $f$ very well near \emph{one} point. In this chapter the agreement with $f$ is spread over \emph{several} points: we look for a polynomial that passes exactly through given data.
+
+\textbf{Chapter topics:}
+\begin{itemize}
+    \item what interpolation is;
+    \item linear interpolation;
+    \item polynomial interpolation (Lagrange's method);
+    \item accuracy of interpolation (the error term);
+    \item Neville's method;
+    \item divided differences and Newton's formula for equally spaced points.
+\end{itemize}
+
+\subsection{What Is Interpolation?}
+
+\textbf{Motivation.} A census is taken every 10 years from 1950 to 2000. What was the population in 1975, or what will it be in 2020? A function that fits the tabulated data can estimate such values. Estimating between tabulated points is \textbf{interpolation} (estimating outside them, as for 2020, is \emph{extrapolation}).
+
+\textbf{The problem.} Let $y=f(x)$ be given by a table
 \[
-\begin{array}{ll}
-\Delta_a=\abs{a-a_0},\quad \delta_a=\Delta_a/\abs a & \text{absolute / relative error}\\
-\Delta_{a\pm b}=\Delta_a+\Delta_b & \text{sums: add absolute errors}\\
-\delta_{ab}=\delta_{a/b}=\delta_a+\delta_b,\quad \delta_{x^k}=\abs k\delta_x & \text{products: add relative errors}\\
-\delta_r=\sqrt{3(m+n)}\,\delta & \text{statistical estimate, }m+n>10\\
-\Delta_y=\sum_i\abs{\partial f/\partial x_i}\Delta_{x_i},\quad \Delta_{\ln x}=\delta_x & \text{function of approximate arguments}\\
-\Delta_{x_i}=\Delta_y/(n\abs{\partial f/\partial x_i}) & \text{inverse problem (equal effects)}\\
+y_0=f(x_0),\quad y_1=f(x_1),\quad\dots,\quad y_n=f(x_n).
+\]
+Find a polynomial $P(x)=P_n(x)$ of degree \textbf{at most} $n$ such that
+\[
+P(x_i)=f(x_i),\qquad i=0,1,\dots,n .
+\]
+Geometrically: find an algebraic curve $y=a_0x^n+a_1x^{n-1}+\cdots+a_n$ through the $n+1$ points $(x_i,y_i)$.
+
+\callout{$n+1$ points determine a polynomial of degree $\le n$ (it has $n+1$ coefficients). E.g.\ the slides fit $\sin x$ by a degree-4 polynomial through 5 points.}
+
+\subsection{Linear Interpolation}
+
+\textbf{Two points.} Given $(x_0,f(x_0))$ and $(x_1,f(x_1))$ with $x_0\neq x_1$, the unique straight line through them is
+\[
+P_1(x)=f(x_0)+\frac{f(x_1)-f(x_0)}{x_1-x_0}(x-x_0)
+=\frac{x-x_1}{x_0-x_1}f(x_0)+\frac{x-x_0}{x_1-x_0}f(x_1).
+\]
+
+\textbf{Lagrange form.} Let
+\[
+L_0(x)=\frac{x-x_1}{x_0-x_1},\qquad L_1(x)=\frac{x-x_0}{x_1-x_0}.
+\]
+Then $P_1(x)=L_0(x)f(x_0)+L_1(x)f(x_1)$, and since
+\[
+L_0(x_0)=1,\quad L_0(x_1)=0,\quad L_1(x_0)=0,\quad L_1(x_1)=1,
+\]
+we get $P_1(x_0)=f(x_0)$ and $P_1(x_1)=f(x_1)$.
+
+\textbf{Remark (link with Taylor).} Assume $x_0<x_1$, $f$ continuous on $[x_0,x_1]$ and differentiable on $(x_0,x_1)$. By the mean value theorem there is $y\in(x_0,x_1)$ with $\frac{f(x_1)-f(x_0)}{x_1-x_0}=f'(y)$, so
+\[
+P_1(x)=f(x_0)+(x-x_0)f'(y).
+\]
+Keeping $x_0$ fixed and letting $x_1\to x_0$, the slope tends to $f'(x_0)$ and $P_1$ becomes exactly the first Taylor polynomial. The purpose of $P_1$ is to approximate $f(x)$ for $x$ \emph{between} $x_0$ and $x_1$.
+
+\subsection{Polynomial Interpolation (Lagrange's Method)}
+
+Joseph-Louis Lagrange (1736--1813).
+
+\subsubsection{Construction}
+
+Given $n+1$ distinct points $x_0,\dots,x_n$, we want $P_n(x)=a_0+a_1x+\cdots+a_nx^n$ with $P_n(x_i)=f(x_i)$. Look for it in the form
+\[
+\begin{aligned}
+P_n(x)={}&c_0(x-x_1)(x-x_2)\cdots(x-x_n)\,f(x_0)\\
+&+c_1(x-x_0)(x-x_2)\cdots(x-x_n)\,f(x_1)\\
+&+\cdots\\
+&+c_n(x-x_0)(x-x_1)\cdots(x-x_{n-1})\,f(x_n).
+\end{aligned}
+\]
+For each $0\le i\le n$ let
+\[
+L_i(x)=c_i(x-x_0)\cdots(x-x_{i-1})(x-x_{i+1})\cdots(x-x_n),
+\]
+and choose $c_i$ so that
+\[
+L_i(x_k)=\begin{cases}1,&k=i\\0,&k\neq i\end{cases}
+\]
+(the product already vanishes at every $x_k\neq x_i$). $L_i(x_i)=1$ gives
+\[
+c_i=\frac{1}{(x_i-x_0)\cdots(x_i-x_{i-1})(x_i-x_{i+1})\cdots(x_i-x_n)} .
+\]
+Hence the \textbf{Lagrange basis polynomials} and the \textbf{Lagrange interpolating polynomial}:
+\[
+\boxed{\,L_i(x)=\prod_{\substack{j=0\\ j\neq i}}^{n}\frac{x-x_j}{x_i-x_j},\qquad
+P_n(x)=\sum_{i=0}^{n}L_i(x)\,f(x_i)\,},\qquad P_n(x_i)=f(x_i).
+\]
+
+\subsubsection{Uniqueness}
+
+\textbf{Claim.} $P_n$ is the \emph{unique} polynomial of degree $\le n$ that agrees with $f$ at $x_0,\dots,x_n$.
+
+\emph{Proof.} Let $Q_n$ be any polynomial of degree $\le n$ with $Q_n(x_i)=f(x_i)$, and put $T_n=Q_n-P_n$. Then $\deg T_n\le n$ and $T_n(x_i)=0$ for $0\le i\le n$, i.e.\ $T_n$ has $n+1$ zeros. A nonzero polynomial of degree $\le n$ has at most $n$ zeros, so $T_n\equiv0$ and $Q_n=P_n$. $\blacksquare$
+
+\callout{Consequence: Lagrange, Neville and Newton's divided differences all produce the \emph{same} polynomial, just written differently. Uniqueness is also the key step in the proof of Neville's theorem below.}
+
+\subsubsection{Example: A Cubic Through Four Points}
+
+\[
+\begin{array}{c|cccc}
+i & 0 & 1 & 2 & 3\\ \hline
+x_i & 0 & 0.1 & 0.3 & 0.5\\
+f(x_i) & -0.5 & 0 & 0.2 & 1\\
 \end{array}
 \]
-Correct digits: up to the decimal place of the first significant digit of $\Delta$. Rounding adds the discarded part to $\Delta$.
-
-\subsection{Values of Functions}
-\begin{itemize}
-    \item Horner: $b_0=a_0$, $b_k=b_{k-1}\xi+a_k$, $P(\xi)=b_n$; $b_0,\dots,b_{n-1}$ = quotient by $(x-\xi)$. Cost: $n$ mult., $n-k$ add.
-    \item Taylor remainder: $R_n=\dfrac{f^{(n+1)}(c)}{(n+1)!}(x-\xi)^{n+1}$.
-    \item $e^x=e^{E(x)}e^q$; $R_n<u_n\frac qn$ and for $n\ge2\abs q$ stop when $\abs{u_n}\le\epsilon$.
-    \item $\sin,\cos$ on $[0,\pi/4]$; alternating, error $\le$ first omitted term.
-    \item $\sinh$: $R_n<\frac13u_n$;\ \ $\cosh$: $R_n<\frac23v_n$;\ \ $\ln$: $x=2^mz$, $\xi=\frac{1-z}{1+z}\le\frac13$, $R_n<\frac14u_n$.
-\end{itemize}
-
-\subsection{Root Finding}
+$P_3(x)=L_0(x)f(x_0)+L_1(x)f(x_1)+L_2(x)f(x_2)+L_3(x)f(x_3)$, and the $L_1$ term drops out because $f(x_1)=0$:
 \[
-\begin{array}{ll}
-\text{Bisection} & m=\frac{a+b}2;\ \text{keep sign change};\ n\ge\log_2\frac{b-a}\varepsilon-1\\[4pt]
-\text{False position} & x=\dfrac{x_lf(x_u)-x_uf(x_l)}{f(x_u)-f(x_l)};\ \text{keep sign change}\\[8pt]
-\text{Newton--Raphson} & x_{n+1}=x_n-\dfrac{f(x_n)}{f'(x_n)};\ \ e_{n+1}\approx\dfrac{f''(\alpha)}{2f'(\alpha)}e_n^2\\[8pt]
-\text{Secant} & x_{n+1}=x_n-\dfrac{x_n-x_{n-1}}{f(x_n)-f(x_{n-1})}f(x_n);\ \ p=\frac{1+\sqrt5}2\\[8pt]
-\text{Fixed point} & x_{n+1}=g(x_n);\ \text{converges if }g:[a,b]\to[a,b],\ \abs{g'}\le q<1\\
-\end{array}
+L_0(x)=\frac{(x-0.1)(x-0.3)(x-0.5)}{(-0.1)(-0.3)(-0.5)}=-\frac{x^3-0.9x^2+0.23x-0.015}{0.015},
+\]
+\[
+L_2(x)=\frac{x(x-0.1)(x-0.5)}{(0.3)(0.2)(-0.2)}=-\frac{x^3-0.6x^2+0.05x}{0.012},\qquad
+L_3(x)=\frac{x(x-0.1)(x-0.3)}{(0.5)(0.4)(0.2)}=\frac{x^3-0.4x^2+0.03x}{0.04}.
+\]
+\[
+P_3(x)=-0.5L_0(x)+0.2L_2(x)+L_3(x)=\frac{125}{3}x^3-30x^2+\frac{91}{12}x-\frac12 .
+\]
+\callout{The slides print the linear coefficient as $\frac{73}{12}$; the correct value is $\frac{91}{12}\approx7.583$. Check at $x=0.1$: $\frac{125}{3}(0.001)-30(0.01)+\frac{91}{12}(0.1)-0.5=0.04167-0.3+0.75833-0.5=0$ \checkmark.}
+
+\subsection{Accuracy of Interpolation}
+
+We want the \textbf{remainder}
+\[
+R_n(x)=f(x)-P_n(x).
+\]
+Its exact value cannot be found: knowing only $f(x_0),\dots,f(x_n)$, \emph{any} curve through these $n+1$ points is possible, so $f(x)-P_n(x)$ could be arbitrarily large at every $x$ other than the nodes (where it is $0$). We need more information about $f$ --- namely, a bound on its $(n+1)$-st derivative.
+
+\subsubsection{The Error Theorem}
+
+\textbf{Theorem.} Let $x_0,\dots,x_n$ be distinct points in $[a,b]$, let $f,f',\dots,f^{(n)}$ be continuous on $[a,b]$ and let $f^{(n+1)}$ exist on $(a,b)$. Then for each $x\in[a,b]$ there is a number $\mu(x)\in(a,b)$ (generally unknown; it lies in the smallest interval containing $x_0,\dots,x_n$ and $x$) such that
+\[
+\boxed{\,R_n(x)=f(x)-P_n(x)=\frac{f^{(n+1)}\big(\mu(x)\big)}{(n+1)!}\,(x-x_0)(x-x_1)\cdots(x-x_n)\,}
 \]
 
-\subsection{Linear Systems}
-\begin{itemize}
-    \item Cramer: $x_j=\det B_j/\det A$.
-    \item Gauss: $b^{(k-1)}_{kj}=a^{(k-1)}_{kj}/a^{(k-1)}_{kk}$, $a^{(k)}_{ij}=a^{(k-1)}_{ij}-a^{(k-1)}_{ik}b^{(k-1)}_{kj}$; cost $\approx\frac13n^3$.
-    \item Check column $a_{i,n+2}=\sum_{j\le n+1}a_{ij}$; control solution $\tilde x_i=x_i+1$.
-    \item Principal elements: pivot on the largest $\abs{a_{pq}}$, multipliers $m_i=-a_{iq}/a_{pq}$.
-    \item Khaletsky / Crout: $A=BC$, $C$ unit upper; $b_{ij}=a_{ij}-\sum_{k<j}b_{ik}c_{kj}$, $c_{ij}=(a_{ij}-\sum_{k<i}b_{ik}c_{kj})/b_{ii}$.
-    \item Jacobi / Gauss--Seidel: $x_i=\frac1{a_{ii}}(a_{i,n+1}-\sum_{j\ne i}a_{ij}x_j)$; converge if strictly diagonally dominant ($\|B\|<1$).
-\end{itemize}
+\callout{Compare with Taylor's remainder $\frac{f^{(n+1)}(c)}{(n+1)!}(x-\xi)^{n+1}$: the factor $(x-\xi)^{n+1}$ is replaced by $\prod_i(x-x_i)$. Practical bound: $\abs{R_n(x)}\le\dfrac{M_{n+1}}{(n+1)!}\prod_i\abs{x-x_i}$ with $M_{n+1}=\max\abs{f^{(n+1)}}$.}
 
-\subsection{Nonlinear Systems}
-\begin{itemize}
-    \item Newton (2 eqs): $x^{(p+1)}=x^{(p)}-\dfrac{\begin{vmatrix}f&f_y\\g&g_y\end{vmatrix}}{\det J}$, $y^{(p+1)}=y^{(p)}-\dfrac{\begin{vmatrix}f_x&f\\g_x&g\end{vmatrix}}{\det J}$.
-    \item Newton ($n$ eqs): $\mathbf x^{(p+1)}=\mathbf x^{(p)}-J(\mathbf x^{(p)})^{-1}F(\mathbf x^{(p)})$ (solve $J\mathbf e=-F$).
-    \item Simple iteration $\mathbf x=\mathbf g(\mathbf x)$: converges if $\mathbf g(S)\subseteq S$ and $\sqrt{\sum_{i,j}\sup_S\abs{\partial g_i/\partial x_j}^2}<1$.
-\end{itemize}
+\emph{Proof.} At a node the claim is trivial ($R_n=0$). Fix $\alpha\in[a,b]$ with $\alpha\neq x_0,\dots,x_n$ and define
+\[
+g(x)=f(x)-P_n(x)+\mu\,(x-x_0)\cdots(x-x_n),
+\]
+where $\mu$ is a constant. $g$ vanishes at the $n+1$ nodes. Choose $\mu$ so that also $g(\alpha)=0$:
+\[
+\mu=-\frac{f(\alpha)-P_n(\alpha)}{(\alpha-x_0)\cdots(\alpha-x_n)} .
+\]
+Then $g$ has at least $n+2$ distinct zeros ($x_0,\dots,x_n,\alpha$). By Rolle's theorem (the mean value theorem) $g'$ has at least $n+1$ zeros, $g''$ at least $n$, \dots, and $g^{(n+1)}$ at least one zero, say $\mu(\alpha)$.
+
+Since $\deg P_n\le n$, $P_n^{(n+1)}\equiv0$, and $\frac{d^{n+1}}{dx^{n+1}}\prod_i(x-x_i)=(n+1)!$. So
+\[
+g^{(n+1)}(x)=f^{(n+1)}(x)-\frac{(n+1)!}{(\alpha-x_0)\cdots(\alpha-x_n)}\big(f(\alpha)-P_n(\alpha)\big).
+\]
+Setting $x=\mu(\alpha)$:
+\[
+0=f^{(n+1)}\big(\mu(\alpha)\big)-\frac{(n+1)!}{(\alpha-x_0)\cdots(\alpha-x_n)}\big(f(\alpha)-P_n(\alpha)\big)
+\ \Longrightarrow\
+f(\alpha)-P_n(\alpha)=(\alpha-x_0)\cdots(\alpha-x_n)\frac{f^{(n+1)}\big(\mu(\alpha)\big)}{(n+1)!}.\qquad\blacksquare
+\]
+
+\subsubsection{Example: $\ln 2.14$ by Linear Interpolation}
+
+Given $\ln2.1=0.7419$ and $\ln2.2=0.7885$: (i) estimate $\ln2.14$; (ii) estimate the error.
+
+\textbf{(i)}
+\[
+P_1(2.14)=\frac{2.14-2.2}{2.1-2.2}(0.7419)+\frac{2.14-2.1}{2.2-2.1}(0.7885)=0.6(0.7419)+0.4(0.7885)=0.76054 .
+\]
+For comparison, $\ln2.14=0.76081$.
+
+\textbf{(ii)} With $n=1$,
+\[
+f(x)-P_1(x)=(x-x_0)(x-x_1)\frac{f''\big(\mu(x)\big)}{2!},\qquad f(x)=\ln x,\ f'(x)=\frac1x,\ f''(x)=-\frac1{x^2}.
+\]
+\[
+f(2.14)-P_1(2.14)=\frac{(0.04)(-0.06)}{2}\cdot\left(-\frac{1}{\mu^2}\right)=\frac{0.0012}{\mu^2},\qquad 2.1\le\mu\le2.2 .
+\]
+So the error lies between $\frac{0.0012}{2.2^2}=0.00024$ and $\frac{0.0012}{2.1^2}=0.00027$. Indeed $0.76081-0.76054=0.00027$.
+
+\callout{The error is \emph{positive}: $\ln$ is concave ($f''<0$), so the chord lies below the curve and linear interpolation underestimates it.}
+
+\subsection{Neville's Method}
+
+Neville's method generates interpolating polynomials \emph{recursively}: higher-degree interpolants are built from lower-degree ones, so one can add points one at a time and watch the estimates converge.
+
+\textbf{Notation.} $P_{i_0,i_1,\dots,i_k}(x)$ is the (Lagrange) polynomial of degree $\le k$ that interpolates $f$ at $x_{i_0},\dots,x_{i_k}$. In particular $P_i=f(x_i)$ (constant).
+
+\subsubsection{Neville's Theorem}
+
+\textbf{Theorem.} Let $f$ be given at $x_0,\dots,x_n$ and let $x_i\neq x_j$ be two of these points. Then
+\[
+\boxed{\,P_{0,1,\dots,n}(x)=\frac{(x-x_j)\,P_{0,\dots,j-1,j+1,\dots,n}(x)-(x-x_i)\,P_{0,\dots,i-1,i+1,\dots,n}(x)}{x_i-x_j}\,}
+\]
+where the two polynomials on the right (degree $\le n-1$) interpolate $f$ at all points except $x_j$, respectively except $x_i$.
+
+\emph{Proof.} Let $Q=P_{0,\dots,\hat{j},\dots,n}$ (omits $x_j$), $\hat Q=P_{0,\dots,\hat{i},\dots,n}$ (omits $x_i$), and
+\[
+p(x)=\frac{(x-x_j)Q(x)-(x-x_i)\hat Q(x)}{x_i-x_j}.
+\]
+\begin{enumerate}[label=(\roman*)]
+    \item $\deg Q\le n-1$, $\deg\hat Q\le n-1$, hence $\deg p\le n$.
+    \item $\hat Q$ includes $x_j$, so $\hat Q(x_j)=f(x_j)$ and $p(x_j)=\dfrac{0\cdot Q(x_j)-(x_j-x_i)\hat Q(x_j)}{x_i-x_j}=\hat Q(x_j)=f(x_j)$.
+    \item $Q$ includes $x_i$, so $Q(x_i)=f(x_i)$ and $p(x_i)=\dfrac{(x_i-x_j)Q(x_i)}{x_i-x_j}=f(x_i)$.
+    \item For every other node $x_r$ ($r\neq i,j$): $Q(x_r)=\hat Q(x_r)=f(x_r)$, so $p(x_r)=\dfrac{(x_r-x_j)-(x_r-x_i)}{x_i-x_j}f(x_r)=f(x_r)$.
+\end{enumerate}
+So $p$ has degree $\le n$ and agrees with $f$ at all $n+1$ nodes; by uniqueness $p=P_n$. $\blacksquare$
+
+\subsubsection{The Neville Tableau (5 Points)}
+
+Taking $x_i,x_j$ as the first and last nodes of the current set:
+\[
+P_{0,1,2,3,4}(x)=\frac{(x-x_4)P_{0,1,2,3}(x)-(x-x_0)P_{1,2,3,4}(x)}{x_0-x_4}
+=\frac{(x-x_0)P_{1,2,3,4}(x)-(x-x_4)P_{0,1,2,3}(x)}{x_4-x_0},
+\]
+\[
+P_{0,1,2,3}=\frac{(x-x_0)P_{1,2,3}-(x-x_3)P_{0,1,2}}{x_3-x_0},\qquad
+P_{1,2,3,4}=\frac{(x-x_1)P_{2,3,4}-(x-x_4)P_{1,2,3}}{x_4-x_1},
+\]
+\[
+P_{0,1,2}=\frac{(x-x_0)P_{1,2}-(x-x_2)P_{0,1}}{x_2-x_0},\quad
+P_{1,2,3}=\frac{(x-x_1)P_{2,3}-(x-x_3)P_{1,2}}{x_3-x_1},\quad
+P_{2,3,4}=\frac{(x-x_2)P_{3,4}-(x-x_4)P_{2,3}}{x_4-x_2},
+\]
+\[
+P_{0,1}=\frac{(x-x_0)P_1-(x-x_1)P_0}{x_1-x_0},\quad
+P_{1,2}=\frac{(x-x_1)P_2-(x-x_2)P_1}{x_2-x_1},
+\]
+\[
+P_{2,3}=\frac{(x-x_2)P_3-(x-x_3)P_2}{x_3-x_2},\quad
+P_{3,4}=\frac{(x-x_3)P_4-(x-x_4)P_3}{x_4-x_3},
+\]
+with $P_i=f(x_i)$. The general entry is
+\[
+P_{i,\dots,i+k}(x)=\frac{(x-x_i)P_{i+1,\dots,i+k}(x)-(x-x_{i+k})P_{i,\dots,i+k-1}(x)}{x_{i+k}-x_i}.
+\]
+\[
+\begin{array}{c|ccccc}
+x_0 & P_0 & & & & \\
+x_1 & P_1 & P_{0,1} & & & \\
+x_2 & P_2 & P_{1,2} & P_{0,1,2} & & \\
+x_3 & P_3 & P_{2,3} & P_{1,2,3} & P_{0,1,2,3} & \\
+x_4 & P_4 & P_{3,4} & P_{2,3,4} & P_{1,2,3,4} & P_{0,1,2,3,4}\\
+\end{array}
+\]
+\callout{Neville is used to evaluate $P_n$ at \emph{one} number $x$: every entry is a number, not a polynomial. Adding a node adds one row; when two successive diagonal entries agree to the desired accuracy, stop.}
+
+\subsection{Divided Differences}
+
+\subsubsection{Newton's Form of $P_n$}
+
+Lagrange's form must be rebuilt from scratch when a node is added. Instead write the same (unique) $P_n$ as
+\[
+P_n(x)=a_0+(x-x_0)a_1+(x-x_0)(x-x_1)a_2+\cdots+(x-x_0)(x-x_1)\cdots(x-x_{n-1})a_n .
+\]
+Substituting $x=x_0,x_1,\dots,x_n$ in turn gives a \emph{triangular} system:
+\[
+\begin{aligned}
+f(x_0)&=a_0\\
+f(x_1)&=a_0+(x_1-x_0)a_1\\
+f(x_2)&=a_0+(x_2-x_0)a_1+(x_2-x_0)(x_2-x_1)a_2\\
+&\ \,\vdots\\
+f(x_n)&=a_0+(x_n-x_0)a_1+\cdots+(x_n-x_0)\cdots(x_n-x_{n-1})a_n
+\end{aligned}
+\]
+so $a_0,\dots,a_n$ are determined uniquely: $a_0=f(x_0)$, $a_1=\dfrac{f(x_1)-f(x_0)}{x_1-x_0}$, \dots
+
+\subsubsection{Definition}
+
+\[
+f[x_i]=f(x_i),\qquad
+f[x_i,x_{i+1}]=\frac{f[x_{i+1}]-f[x_i]}{x_{i+1}-x_i},\qquad
+f[x_i,x_{i+1},x_{i+2}]=\frac{f[x_{i+1},x_{i+2}]-f[x_i,x_{i+1}]}{x_{i+2}-x_i},
+\]
+and in general the \textbf{$k$-th divided difference}
+\[
+\boxed{\,f[x_i,x_{i+1},\dots,x_{i+k}]=\frac{f[x_{i+1},\dots,x_{i+k}]-f[x_i,\dots,x_{i+k-1}]}{x_{i+k}-x_i}\,}
+\]
+ending with the single $n$-th divided difference $f[x_0,\dots,x_n]=\dfrac{f[x_1,\dots,x_n]-f[x_0,\dots,x_{n-1}]}{x_n-x_0}$.
+
+\callout{Denominator = (last node) $-$ (first node) of the set, \emph{not} of neighbours.}
+
+\subsubsection{The Coefficients Are Divided Differences}
+
+$a_0=f[x_0]$ and $a_1=\dfrac{f[x_1]-f[x_0]}{x_1-x_0}=f[x_0,x_1]$. From the third equation,
+\[
+a_2=\frac{f[x_2]-f[x_0]-(x_2-x_0)f[x_0,x_1]}{(x_2-x_0)(x_2-x_1)}
+=\frac{f[x_0,x_2]-f[x_0,x_1]}{x_2-x_1}=f[x_0,x_1,x_2],
+\]
+using the symmetry $f[x_0,x_2]=f[x_2,x_0]$ and the remark below. Inductively $a_k=f[x_0,x_1,\dots,x_k]$, so
+\[
+\boxed{\,P_n(x)=f[x_0]+\sum_{k=1}^{n}f[x_0,x_1,\dots,x_k]\,(x-x_0)(x-x_1)\cdots(x-x_{k-1})\,}
+\]
+This is \textbf{Newton's divided-difference interpolating polynomial}.
+
+\textbf{Remark.} $f[x_0,x_1,\dots,x_k]$ does not depend on the order of $x_0,\dots,x_k$ (it equals $\sum_i f(x_i)/\prod_{j\neq i}(x_i-x_j)$, which is symmetric).
+
+\callout{Advantage over Lagrange: adding a node $x_{n+1}$ only adds one term $f[x_0,\dots,x_{n+1}](x-x_0)\cdots(x-x_n)$; all previous work is kept. The size of that term is also a practical error estimate for $P_n$.}
+
+\subsubsection{The Divided-Difference Table}
+
+\[
+\begin{array}{c|c|c|c|c}
+x & f(x) & \text{1st} & \text{2nd} & \text{3rd}\\ \hline
+x_0 & f[x_0] & & & \\
+ & & f[x_0,x_1] & & \\
+x_1 & f[x_1] & & f[x_0,x_1,x_2] & \\
+ & & f[x_1,x_2] & & f[x_0,x_1,x_2,x_3]\\
+x_2 & f[x_2] & & f[x_1,x_2,x_3] & \\
+ & & f[x_2,x_3] & & f[x_1,x_2,x_3,x_4]\\
+x_3 & f[x_3] & & f[x_2,x_3,x_4] & \\
+ & & f[x_3,x_4] & & \vdots\\
+x_4 & f[x_4] & & \vdots & \\
+\end{array}
+\]
+Each entry is (lower-left $-$ upper-left)$/(x_{\text{last}}-x_{\text{first}})$. The coefficients of $P_n$ are the entries on the \textbf{top diagonal}.
+
+\subsubsection{Example: Rocket Velocity}
+
+The upward velocity of a rocket:
+\[
+\begin{array}{c|ccccc}
+t\ (\text{s}) & 10 & 15 & 20 & 22.5 & 30\\ \hline
+v(t)\ (\text{m/s}) & 227.04 & 362.78 & 517.35 & 602.97 & 901.67\\
+\end{array}
+\]
+Find $v(16)$ by third-order divided-difference interpolation.
+
+\textbf{Divided differences:}
+\[
+\begin{array}{c|c|c|c|c|c}
+x_i & f[x_i] & \text{1st} & \text{2nd} & \text{3rd} & \text{4th}\\ \hline
+10 & 227.04 & & & & \\
+ & & 27.148 & & & \\
+15 & 362.78 & & 0.37660 & & \\
+ & & 30.914 & & 0.0054347 & \\
+20 & 517.35 & & 0.44453 & & 0.00010604\\
+ & & 34.248 & & 0.0075556 & \\
+22.5 & 602.97 & & 0.55786 & & \\
+ & & 39.827 & & & \\
+30 & 901.67 & & & & \\
+\end{array}
+\]
+For instance $f[x_0,x_1,x_2]=\dfrac{30.914-27.148}{20-10}=0.37660$ and $f[x_0,\dots,x_3]=\dfrac{0.44453-0.37660}{22.5-10}=0.0054347$.
+
+\textbf{Cubic} (nodes $10,15,20,22.5$, the four closest to $16$):
+\[
+v(t)\approx227.04+27.148(t-10)+0.37660(t-10)(t-15)+0.0054347(t-10)(t-15)(t-20),
+\]
+\[
+v(16)\approx227.04+162.888+2.2596-0.1304=392.057\approx392.06\ \text{m/s}.
+\]
+\textbf{Quartic} (add $x_4=30$; one more term): $v(16)\approx392.057+0.00010604(6)(1)(-4)(-6.5)=392.057+0.017=392.07$ m/s.
+
+\callout{The slides' table lists the 2nd differences as $0.753,1.336,0.743$ and the 3rd as $0.232,-0.078$; these do not follow from the definition (e.g.\ $(30.914-27.148)/10=0.3766$). The values above are recomputed and give the standard answer $v(16)\approx392.06$ m/s. The 4th-order term changes it by only $0.02$, a sign the cubic is already accurate.}
+
+\subsection{Newton's Formula for Equally Spaced Points}
+
+\subsubsection{Finite Differences}
+
+Let the nodes be equally spaced: $x_j=x_0+jh$, $0\le j\le n$, $h>0$. (The points are then described by $x_0$, $h$ and $n+1$.) Write $f_i=f(x_i)$ and define the \textbf{forward differences}
+\[
+\Delta f_i=f_{i+1}-f_i,\qquad \Delta^2f_i=\Delta f_{i+1}-\Delta f_i,\qquad \Delta^kf_i=\Delta^{k-1}f_{i+1}-\Delta^{k-1}f_i .
+\]
+
+\subsubsection{Divided Differences Become Finite Differences}
+
+\[
+f[x_i,x_{i+1}]=\frac{\Delta f_i}{h},\qquad
+f[x_i,x_{i+1},x_{i+2}]=\frac{\Delta f_{i+1}/h-\Delta f_i/h}{2h}=\frac{\Delta^2f_i}{2h^2},
+\]
+\[
+f[x_i,\dots,x_{i+3}]=\frac{\frac{\Delta^2f_{i+1}}{2h^2}-\frac{\Delta^2f_i}{2h^2}}{3h}=\frac{\Delta^3f_i}{3!\,h^3},\qquad\dots,\qquad
+\boxed{\,f[x_i,\dots,x_{i+k}]=\frac{\Delta^kf_i}{k!\,h^k}\,}
+\]
+Hence
+\[
+P_n(x)=f_0+\frac{\Delta f_0}{h}(x-x_0)+\frac{\Delta^2f_0}{2!\,h^2}(x-x_0)(x-x_1)+\cdots+\frac{\Delta^nf_0}{n!\,h^n}(x-x_0)\cdots(x-x_{n-1}).
+\]
+
+\subsubsection{Newton's Forward-Difference Formula}
+
+Put $q=\dfrac{x-x_0}{h}$. Then $x-x_k=x-x_0-kh=(q-k)h$, so every $h^k$ cancels:
+\[
+\boxed{\,P_n(x_0+qh)=f_0+q\,\Delta f_0+\frac{q(q-1)}{2!}\Delta^2f_0+\cdots+\frac{q(q-1)\cdots(q-n+1)}{n!}\Delta^nf_0\,}
+\]
+(the coefficients are the binomial coefficients $\binom{q}{k}$).
+
+\textbf{Difference table:}
+\[
+\begin{array}{c|c|c|c|c}
+x & f_i & \Delta f_i & \Delta^2f_i & \Delta^3f_i\\ \hline
+x_0 & f_0 & \Delta f_0 & \Delta^2f_0 & \Delta^3f_0\\
+x_1 & f_1 & \Delta f_1 & \Delta^2f_1 & \\
+x_2 & f_2 & \Delta f_2 & & \\
+x_3 & f_3 & & & \\
+\end{array}
+\]
+The formula uses the \textbf{top row}.
+
+\subsubsection{Error}
+
+From the error theorem with $x-x_k=(q-k)h$:
+\[
+R_n(x_0+qh)=h^{n+1}\frac{q(q-1)\cdots(q-n)}{(n+1)!}f^{(n+1)}(\eta),
+\]
+where $\eta$ lies in the smallest interval containing all $x_i$ and $x_0+qh$.
+
+\textbf{Practical estimate.} If one more node $x_{n+1}$ is available, $h^{n+1}f^{(n+1)}(\eta)\approx\Delta^{n+1}f_0$, so
+\[
+R_n(x_0+qh)\approx\frac{\Delta^{n+1}f_0}{(n+1)!}\,q(q-1)\cdots(q-n),
+\]
+i.e.\ the first omitted term.
+
+\callout{Choose $x_0$ just to the \emph{left} of $x$ so that $0<q<1$: the factors $q(q-1)\cdots$ are then small and the series converges fastest. Smooth tabulated data show rapidly shrinking differences; when $\Delta^k$ stops shrinking (noise of size $\sim$ the last digit), higher differences carry no information.}
+
+\subsubsection{Example: $\log_{10}1001$}
+
+\[
+\begin{array}{c|c|c|c|c}
+x & f(x)=\log_{10}x & \Delta f & \Delta^2f & \Delta^3f\\ \hline
+1000 & 3.0000000 & 0.0043214 & -0.0000426 & 0.0000008\\
+1010 & 3.0043214 & 0.0042788 & -0.0000418 & 0.0000009\\
+1020 & 3.0086002 & 0.0042370 & -0.0000409 & 0.0000008\\
+1030 & 3.0128372 & 0.0041961 & -0.0000401 & \\
+1040 & 3.0170333 & 0.0041560 & & \\
+1050 & 3.0211893 & & & \\
+\end{array}
+\]
+$h=10$, $x_0=1000$, $x=1001$, so $q=0.1$:
+\[
+\begin{aligned}
+\log_{10}1001&\approx f_0+q\Delta f_0+\frac{q(q-1)}{2}\Delta^2f_0+\frac{q(q-1)(q-2)}{6}\Delta^3f_0\\
+&=3.0000000+0.1(0.0043214)+\frac{(0.1)(-0.9)}{2}(-0.0000426)+\frac{(0.1)(-0.9)(-1.9)}{6}(0.0000008)\\
+&=3.0000000+0.00043214+0.00000192+0.00000002=3.0004341 .
+\end{aligned}
+\]
+\textbf{Error.} $f(x)=\log_{10}x=\ln x\cdot\log_{10}e$, so $f^{(4)}(x)=-\dfrac{3!}{x^4}\log_{10}e$, and for $1000<\varepsilon<1010$, $\abs{f^{(4)}(\varepsilon)}<\dfrac{3!}{1000^4}\log_{10}e$. With $n=3$:
+\[
+\abs{R_3(1001)}<10^4\cdot\frac{(0.1)(0.9)(1.9)(2.9)}{4!}\cdot\frac{3!\,\log_{10}e}{1000^4}
+=\frac{0.1\times0.9\times1.9\times2.9\times10^4\log_{10}e}{4\times1000^4}\approx0.5\times10^{-9}.
+\]
+The truncation error is negligible; the result is limited only by the 7-digit table: $\log_{10}1001=3.0004341$ (true $3.00043408$).
+
+\subsection{Homework: $\sin54^\circ$}
+
+\textbf{Problem.} From the table of $y=\sin x$ below, find $\sin54^\circ$ and its error.
+
+\textbf{Completed difference table} (filled in here; the slides leave it blank):
+\[
+\begin{array}{c|c|c|c|c|c}
+x & \sin x & \Delta f & \Delta^2f & \Delta^3f & \Delta^4f\\ \hline
+30^\circ & 0.5000 & 0.0736 & -0.0044 & -0.0005 & 0.0000\\
+35^\circ & 0.5736 & 0.0692 & -0.0049 & -0.0005 & 0.0002\\
+40^\circ & 0.6428 & 0.0643 & -0.0054 & -0.0003 & \\
+45^\circ & 0.7071 & 0.0589 & -0.0057 & & \\
+50^\circ & 0.7660 & 0.0532 & & & \\
+55^\circ & 0.8192 & & & & \\
+\end{array}
+\]
+\callout{$\Delta^3$ and $\Delta^4$ are of the size of the rounding in the 4th decimal, so going beyond cubic terms adds nothing.}
+
+\textbf{One solution (worked here, not from the slides).} $54^\circ$ is near the end of the table, so the forward formula can only use the differences from a row high enough to reach $\Delta^3$. Take $x_0=40^\circ$, $h=5^\circ$, $q=\dfrac{54-40}{5}=2.8$:
+\[
+\begin{aligned}
+\sin54^\circ&\approx0.6428+2.8(0.0643)+\frac{2.8(1.8)}{2}(-0.0054)+\frac{2.8(1.8)(0.8)}{6}(-0.0003)\\
+&=0.6428+0.18004-0.01361-0.00020=0.80903 .
+\end{aligned}
+\]
+\textbf{Error.} With $h=5^\circ=0.08727$ rad and $\abs{\sin^{(4)}}\le1$:
+\[
+\abs{R_3}\le h^4\,\frac{\abs{q(q-1)(q-2)(q-3)}}{4!}=(0.08727)^4\cdot\frac{2.8\times1.8\times0.8\times0.2}{24}\approx2\times10^{-6},
+\]
+so truncation is negligible and the accuracy is set by the 4-decimal table (about $\pm0.5\times10^{-4}$, slightly amplified by the coefficients). Answer: $\sin54^\circ\approx0.8090$ (true $0.809017$).
+
+\callout{Since $54^\circ$ lies near the \emph{end} of the table, the natural tool is Newton's \emph{backward}-difference formula from $x_n=55^\circ$ with $q=\frac{x-x_n}{h}=-0.2$; it uses the bottom diagonal of the table and gives the same $0.8090$.}
+
+\subsection{Summary of Interpolation Formulas}
+
+\[
+\begin{array}{ll}
+\textbf{Method} & \textbf{Formula / key fact}\\ \hline
+\text{Linear} & P_1(x)=\dfrac{x-x_1}{x_0-x_1}f_0+\dfrac{x-x_0}{x_1-x_0}f_1\\[10pt]
+\text{Lagrange} & P_n(x)=\sum_iL_i(x)f(x_i),\ \ L_i(x)=\prod_{j\ne i}\dfrac{x-x_j}{x_i-x_j}\\[10pt]
+\text{Error} & R_n(x)=\dfrac{f^{(n+1)}(\mu)}{(n+1)!}\prod_{i=0}^n(x-x_i)\\[10pt]
+\text{Neville} & P_{i..i+k}=\dfrac{(x-x_i)P_{i+1..i+k}-(x-x_{i+k})P_{i..i+k-1}}{x_{i+k}-x_i}\\[10pt]
+\text{Divided differences} & P_n(x)=f[x_0]+\sum_{k\ge1}f[x_0..x_k]\prod_{j<k}(x-x_j)\\[10pt]
+\text{Newton forward} & P_n(x_0+qh)=\sum_k\binom qk\Delta^kf_0,\ \ f[x_i..x_{i+k}]=\dfrac{\Delta^kf_i}{k!h^k}\\
+\end{array}
+\]
 
 \end{document}
