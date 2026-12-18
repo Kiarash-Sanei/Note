@@ -1,0 +1,2280 @@
+\documentclass[hidelinks]{article}
+
+% ----------------------------- Page Layout -----------------------------
+\usepackage[a4paper, total={7in, 10in}]{geometry}
+
+% ----------------------------- Colors ----------------------------------
+\usepackage[dvipsnames,table]{xcolor}
+
+% ----------------------------- Math ------------------------------------
+\usepackage{amsmath,amssymb,mathrsfs}
+
+% ----------------------------- Lists -----------------------------------
+\usepackage{enumitem}
+
+% ----------------------------- Section Styling -------------------------
+\usepackage{titlesec}
+
+% ----------------------------- Tables ----------------------------------
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+
+% ----------------------------- Diagrams --------------------------------
+\usepackage{tikz}
+\usetikzlibrary{calc, positioning, arrows.meta, shapes.geometric, shapes.misc, fit, backgrounds, decorations.pathreplacing}
+
+% ----------------------------- Hyperlinks ------------------------------
+\usepackage[unicode]{hyperref}
+\usepackage[all]{hypcap}
+
+% --------------------------------------------------
+% Color Palette
+% --------------------------------------------------
+\definecolor{carminered}{rgb}{1.0,0.0,0.22}
+\definecolor{capri}{rgb}{0.0,0.75,1.0}
+\definecolor{brightlavender}{rgb}{0.75,0.58,0.89}
+\definecolor{nudelavender}{rgb}{0.78,0.66,0.70}
+\definecolor{boxbg}{rgb}{0.10,0.10,0.14}
+\definecolor{softgreen}{rgb}{0.46,0.80,0.46}
+\definecolor{softorange}{rgb}{0.98,0.66,0.35}
+\definecolor{softyellow}{rgb}{0.98,0.88,0.40}
+
+% --------------------------------------------------
+% Dark Theme
+% --------------------------------------------------
+\pagecolor{black}
+\color{white}
+\arrayrulecolor{white}
+
+% --------------------------------------------------
+% Section / Part Style
+% --------------------------------------------------
+\titleformat{\part}
+  {\bfseries\huge\color{carminered}\filcenter}
+  {\thepart}
+  {0.6em}
+  {}
+\titleformat{\section}
+  {\bfseries\Large\color{brightlavender}}
+  {\thesection}
+  {0.5em}
+  {}
+\titleformat{\subsection}
+  {\bfseries\color{Thistle}}
+  {\thesubsection}
+  {0.5em}
+  {}
+\titleformat{\subsubsection}
+  {\bfseries\color{nudelavender}}
+  {\thesubsubsection}
+  {0.5em}
+  {}
+\setcounter{tocdepth}{2}
+
+% --------------------------------------------------
+% Bullet Style
+% --------------------------------------------------
+\setlist[itemize,1]{label=$\bullet$}
+\setlist[itemize,2]{label=$\circ$}
+\setlist[itemize,3]{label=$\bullet$}
+\setlist[itemize,4]{label=$\circ$}
+
+% --------------------------------------------------
+% Helpers
+% --------------------------------------------------
+\newcommand{\callout}[1]{\par\smallskip\noindent{\color{capri}$\blacktriangleright$}\ \textit{#1}\par\smallskip}
+\newcommand{\src}[1]{\par\hfill{\small\color{capri}[#1]}\par}
+
+% Diagram styles (dark theme)
+\tikzset{
+  every picture/.style={line width=0.6pt, color=white},
+  box/.style={draw=white, rounded corners=2pt, fill=boxbg, align=center, inner sep=4pt, font=\small},
+  pbox/.style={box, draw=brightlavender},
+  cbox/.style={box, draw=capri},
+  rbox/.style={box, draw=carminered},
+  gbox/.style={box, draw=softgreen},
+  obox/.style={box, draw=softorange},
+  ybox/.style={box, draw=softyellow},
+  lbl/.style={font=\scriptsize, align=center, text=white},
+  arr/.style={-{Stealth[length=2.2mm]}, draw=white},
+  darr/.style={arr, dashed},
+  milestone/.style={diamond, aspect=1.6, draw=softyellow, fill=boxbg, inner sep=1.5pt, font=\scriptsize, align=center},
+}
+
+% --------------------------------------------------
+% Title Style
+% --------------------------------------------------
+\title{\color{carminered}\textbf{Agile Software Development}}
+\author{\color{Thistle}Kiarash Sanei}
+\date{\color{SkyBlue}December 2026}
+
+% =====================================================================
+% Reusable DAD diagrams (used in Lectures 2 and 3)
+% =====================================================================
+\tikzset{
+  garr/.style={-{Stealth[length=2.2mm]}, draw=softgreen, line width=0.8pt},
+  flow/.style={font=\scriptsize, text=capri, align=center},
+  plain/.style={font=\scriptsize, align=center},
+  phase/.style={draw=white, minimum height=4mm, inner sep=1pt, font=\scriptsize\bfseries, text=black},
+  ms/.style={-{Stealth[length=1.8mm]}, densely dotted, draw=white},
+}
+
+% ---------- Generic agile project lifecycle ----------
+\newcommand{\dadGenericLifecycle}{%
+\begin{tikzpicture}[font=\small]
+  \foreach \i in {0,...,7} {
+    \draw[garr, line width=2pt] ({1.15*\i+0.75},0.65) arc (0:300:0.38);
+  }
+  \node[phase, fill=softgreen!70, minimum width=1.6cm, anchor=west] (inc) at (0,0) {Inception};
+  \node[phase, fill=capri!45, minimum width=6.1cm, anchor=west] (con) at (inc.east) {Construction};
+  \node[phase, fill=capri!85, minimum width=1.4cm, anchor=west] (tra) at (con.east) {Transition};
+  \draw[garr, line width=1.4pt] (8.6,1.2) to[out=150,in=30] node[above, plain, font=\small] {Next Release} (0.6,1.2);
+  \node[plain, font=\small, below=2mm of inc] {Envision and\\Plan};
+  \node[plain, font=\small, below=3mm of con] {Incrementally build a consumable solution};
+  \node[plain, font=\small, below=2mm of tra] {Release\\solution};
+\end{tikzpicture}}
+
+% ---------- Process goals ----------
+\newcommand{\goalbox}[4]{\node[draw=#1, rounded corners=6pt, fill=boxbg, minimum width=5.2cm, minimum height=5mm, font=\scriptsize] at (#2,#3) {#4};}
+\newcommand{\dadProcessGoals}{%
+\begin{tikzpicture}
+  \foreach \t [count=\i] in {Form Team, Align with Enterprise Direction, Explore Scope, Identify Architecture Strategy, Plan the Release, Develop Test Strategy, Develop Common Vision, Secure Funding}
+    {\goalbox{softgreen}{0}{-0.65*\i}{\t}}
+  \foreach \t [count=\i] in {Prove Architecture Early, Address Changing Stakeholder Needs, Produce a Potentially Consumable Solution, Improve Quality, Accelerate Value Delivery}
+    {\goalbox{capri}{5.7}{-0.65*\i}{\t}}
+  \foreach \t [count=\i] in {Ensure Production Readiness, Deploy the Solution}
+    {\goalbox{brightlavender}{11.4}{-0.65*\i}{\t}}
+  \foreach \x/\a/\b in {0/Inception/Get the team going in the right direction., 5.7/Construction/Incrementally build a consumable solution., 11.4/Transition/Release the solution into production.} {
+    \draw[white!60] (\x-2.75,-0.2) rectangle (\x+2.75,-6.25);
+    \node[anchor=south east, font=\scriptsize, align=right] at (\x+2.7,-6.2) {\textbf{\a}\\\b};
+  }
+  \foreach \t [count=\i] in {Grow Team Members, Evolve WoW} {\goalbox{carminered}{0}{-6.2-0.65*\i}{\t}}
+  \foreach \t [count=\i] in {Coordinate Activities, Leverage and Enhance Existing Infrastructure} {\goalbox{carminered}{5.7}{-6.2-0.65*\i}{\t}}
+  \foreach \t [count=\i] in {Address Risk, Govern Delivery Team} {\goalbox{carminered}{11.4}{-6.2-0.65*\i}{\t}}
+  \draw[white!60] (-2.75,-6.4) rectangle (14.15,-8.5);
+  \node[anchor=south east, font=\scriptsize, align=right] at (14.1,-8.45) {\textbf{Ongoing}\\Improve and work in an enterprise aware manner.};
+\end{tikzpicture}}
+
+% ---------- The six lifecycles grid ----------
+\newcommand{\dadSixLifecycles}{%
+{\renewcommand{\arraystretch}{1.8}
+\begin{tabular}{|c|c|c|c|c|}
+  \cline{3-5}
+  \multicolumn{2}{c|}{} & \textbf{Project Teams} & \textbf{Long-Standing Teams} & \textbf{Experimental} \\ \hline
+  \multirow{2}{*}{\textbf{Single Team}} & \textbf{Agile} & {\color{capri}Agile} & {\color{capri}Continuous Delivery: Agile} & \\ \cline{2-5}
+   & \textbf{Lean} & {\color{capri}Lean} & {\color{capri}Continuous Delivery: Lean} & {\color{capri}Exploratory} \\ \hline
+  \multicolumn{2}{|c|}{\textbf{Team of Teams}} & {\color{capri}Program} & & \\ \hline
+\end{tabular}}}
+
+% ---------- Phase bar helper: \phasebar{inception width}{construction width}{transition width}  (0 = omit)
+\newcommand{\phasebar}[3]{%
+  \coordinate (pb0) at (0,0);
+  \ifdim #1cm>0cm \node[phase, fill=softgreen!70, minimum width=#1cm, anchor=west] (pinc) at (pb0) {Inception}; \coordinate (pb0) at (pinc.east); \fi
+  \node[phase, fill=capri!45, minimum width=#2cm, anchor=west] (pcon) at (pb0) {Construction}; \coordinate (pb0) at (pcon.east);
+  \ifdim #3cm>0cm \node[phase, fill=capri!85, minimum width=#3cm, anchor=west] (ptra) at (pb0) {Transition}; \fi
+}
+
+% ---------- Shared iteration engine (backlog -> tasks -> iteration -> wrap-up -> release -> operate)
+% #1 = x offset of the work-item stack
+\newcommand{\iterationEngine}[1]{%
+  \begin{scope}[xshift=#1 cm]
+  \foreach \k in {0,...,9} \draw[capri] (0,2.9-0.21*\k) rectangle (0.35,3.04-0.21*\k);
+  \node[flow] at (0.17,0.6) {Work\\Items};
+  \draw[garr] (0.4,2.95) -- (1.9,2.95);
+  \node[flow] at (1.15,3.35) {Highest-Priority\\Work Items};
+  \node[capri, font=\Large] at (2.3,2.95) {$\equiv$};
+  \node[flow] at (2.3,2.35) {Iteration\\Backlog};
+  \draw[garr] (2.7,2.95) -- (3.6,2.95);
+  \node[capri, font=\Large] at (4.0,2.95) {$\vdots\vdots$};
+  \node[flow] at (4.0,2.35) {Tasks};
+  \draw[draw=softgreen, line width=2.2pt, -{Stealth[length=3mm]}] (4.2,4.35) ++(-50:0.8) arc (-50:255:0.8);
+  \node[plain] at (4.2,4.35) {Iteration};
+  \draw[draw=softgreen, line width=1.4pt, -{Stealth[length=2mm]}] (4.55,5.65) ++(-40:0.38) arc (-40:235:0.38);
+  \node[plain] at (4.55,5.65) {Daily\\Work};
+  \node[plain] (dcm) at (6.6,5.6) {Daily Coordination\\Meeting};
+  \draw[darr] (dcm.west) -- (5.0,5.45);
+  \draw[garr] (4.4,2.95) -- (6.6,2.95);
+  \node[flow] at (5.5,3.35) {Consumable\\Solution};
+  \node[plain, anchor=west, align=left] at (6.65,2.9) {Iteration wrap-up:\\$\bullet$ Demo to stakeholders\\$\bullet$ Go-forward decision\\$\bullet$ Evolve our WoW};
+  \draw[garr] (7.7,3.6) to[out=95,in=0] (5.1,4.45);
+  \node[flow, anchor=west] at (7.75,4.35) {Funding,\\Feedback \&\\Learnings};
+  \draw[garr] (9.75,2.95) -- (10.75,2.95);
+  \node[flow] at (10.25,3.35) {Consumable\\Solution};
+  \node[plain] (rel) at (11.55,2.95) {Release\\solution into\\production};
+  \node[plain] (op) at (14.1,2.95) {Operate and\\support solution in\\production};
+  \draw[garr] (rel) -- (op);
+  \draw[garr] (op.south) to[out=-90,in=-5] (0.45,1.6);
+  \node[flow] at (8.5,1.05) {Change Requests};
+  \end{scope}}
+
+% ---------- Agile lifecycle ----------
+\newcommand{\dadAgileLifecycle}{%
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[plain] (isp) at (0.9,3.3) {Identify, prioritize,\\and select projects};
+  \node[plain] (env) at (0.9,0.1) {Envision the\\future};
+  \node[plain] (init) at (3.0,1.7) {Initial\\modeling,\\planning, and\\organization};
+  \draw[garr] (isp.south) to[out=-90,in=170] (init.west);
+  \node[flow, anchor=west] at (1.25,2.6) {Initial Vision\\and Funding};
+  \draw[garr] (env.north) to[out=90,in=190] (init.west);
+  \node[flow, anchor=east] at (1.0,1.2) {Roadmaps \&\\Guidance};
+  \iterationEngine{5.3}
+  \draw[garr] (init.east) -- (5.25,1.7);
+  \node[flow] at (4.45,1.0) {Initial\\Requirements\\and Release\\Plan};
+  \draw[garr] (init.north) to[out=80,in=180] (8.65,4.4);
+  \node[flow] at (6.2,4.75) {Initial\\Architectural\\Vision};
+  \begin{scope}[xshift=2.2cm, yshift=-0.6cm]
+    \phasebar{3.0}{10.4}{2.6}
+    \node[plain, font=\tiny, anchor=north] at (1.5,-0.3) {One or more short iterations};
+    \node[plain, font=\tiny, anchor=north] at (8.2,-0.3) {Many short iterations producing a potentially consumable solution each iteration};
+    \node[plain, font=\tiny, anchor=north] at (14.7,-0.3) {One or more\\short iterations};
+    \draw[ms] (3.0,-1.3) node[left, plain]{Stakeholder vision} -- (3.0,-0.25);
+    \draw[ms] (3.5,-1.75) node[left, plain]{Proven architecture} -- (3.5,-0.25);
+    \draw[ms] (7.0,-1.6) -- (7.0,-0.25);
+    \draw[ms] (9.5,-1.6) -- (9.5,-0.25);
+    \node[plain] at (8.25,-1.95) {Continued viability\\(several)};
+    \draw[ms] (13.4,-1.3) node[left, plain]{Sufficient functionality} -- (13.4,-0.25);
+    \draw[ms] (15.6,-1.75) node[left, plain]{Production ready} -- (15.6,-0.25);
+    \draw[ms] (15.95,-2.2) node[left, plain]{Delighted stakeholders} -- (15.95,-0.25);
+  \end{scope}
+\end{tikzpicture}}}
+
+% ---------- Continuous Delivery: Agile ----------
+\newcommand{\dadCDAgileLifecycle}{%
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}
+  \iterationEngine{0}
+  \node[plain] (env) at (0.6,5.0) {Envision the future};
+  \draw[garr] (env.east) to[out=10,in=160] (3.45,4.8);
+  \node[flow] at (2.4,5.45) {Roadmaps \& Guidance};
+  \begin{scope}[xshift=0cm, yshift=-0.6cm]
+    \phasebar{0}{12.4}{0}
+    \node[plain, font=\tiny, anchor=north] at (6.2,-0.3) {Continuous stream of development, released at the end of each iteration};
+    \draw[ms] (12.0,-1.1) node[left, plain]{Sufficient functionality} -- (12.0,-0.25);
+    \draw[ms] (12.2,-1.6) node[left, plain]{Production ready} -- (12.2,-0.25);
+    \draw[ms] (12.4,-2.1) node[left, plain]{Delighted stakeholders} -- (12.4,-0.25);
+  \end{scope}
+\end{tikzpicture}}}
+
+% ---------- Options pool (used by Lean lifecycles) ----------
+\newcommand{\optionspool}[1]{% #1 = anchor coordinate (top-left)
+  \begin{scope}[shift={#1}, ob/.style={draw=white, rounded corners=3pt, fill=boxbg, font=\scriptsize, align=center, text width=1.75cm, inner sep=2pt}]
+    \draw[rounded corners=6pt] (0,0) rectangle (2.2,-4.75);
+    \node[ob, minimum height=1.05cm, anchor=north] at (1.1,-0.1) {{\color{capri}$\equiv\ \circ\ \equiv$}\\Business Value};
+    \node[ob, minimum height=0.8cm, anchor=north] at (1.1,-1.3) {{\color{capri}$-\circ-$}\\Fixed Delivery Date};
+    \node[ob, minimum height=0.8cm, anchor=north] at (1.1,-2.35) {{\color{capri}$-$}\\Expedite};
+    \node[ob, minimum height=0.8cm, anchor=north] at (1.1,-3.4) {{\color{capri}$=\circ$}\\Intangible};
+    \node[plain] at (1.1,-4.5) {Options};
+  \end{scope}}
+
+% ---------- Lean flow engine (pool -> pull -> daily work -> release -> operate); #1 = x of pool
+\newcommand{\leanEngine}[2]{% #2 = label of demo->pool flow
+  \begin{scope}[xshift=#1 cm]
+  \optionspool{(0,4.4)}
+  \draw[arr, line width=1pt] (2.2,2.0) -- (3.1,2.0);
+  \node[capri] at (3.5,2.0) {---};
+  \node[plain] at (3.6,1.15) {Work items are pulled\\when capacity is\\available to address\\them};
+  \draw[arr, line width=1pt] (3.9,2.0) -- (5.4,2.0);
+  \node[plain] (dw) at (6.0,2.0) {Daily work};
+  \node[plain] (rms) at (4.3,3.75) {Replenishment\\modeling session};
+  \draw[garr] (rms.north) to[out=100,in=20] (1.4,4.5);
+  \node[flow] at (2.9,5.25) {New\\features};
+  \node[plain] (ew) at (7.6,4.4) {Evolve WoW};
+  \draw[garr] (ew.south) to[out=-100,in=60] (6.2,2.25);
+  \node[flow, anchor=west] at (7.25,3.3) {Process\\Experiments};
+  \node[plain] (demo) at (5.5,-0.1) {Demo};
+  \draw[garr] (demo.north) to[out=80,in=-120] (5.85,1.75);
+  \node[flow, anchor=west] at (5.8,0.85) {Feedback};
+  \draw[garr] (demo.south) to[out=-90,in=0] (1.5,-0.55);
+  \node[flow] at (4.1,0.3) {#2};
+  \node[plain] (cm) at (7.8,0.4) {Coordination\\Meeting};
+  \draw[garr] (cm.north) to[out=110,in=-40] (6.4,1.75);
+  \node[flow, anchor=west] at (7.4,1.3) {Strategy};
+  \node[plain] (rel) at (9.4,2.0) {Release\\solution into\\production};
+  \draw[arr, line width=1pt] (dw) -- (rel);
+  \node[plain] (op) at (11.9,2.0) {Operate and\\support solution in\\production};
+  \draw[garr] (rel) -- (op);
+  \draw[garr] (op.south) to[out=-90,in=-15] (1.3,-0.6);
+  \node[flow] at (7.0,-1.15) {Change Requests};
+  \end{scope}}
+
+% ---------- Lean lifecycle ----------
+\newcommand{\dadLeanLifecycle}{%
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[plain] (isp) at (0.9,3.6) {Identify, prioritize,\\and select projects};
+  \node[plain] (env) at (0.9,0.3) {Envision the future};
+  \node[plain] (init) at (3.0,2.0) {Initial\\modeling,\\planning, and\\organization};
+  \draw[garr] (isp.south) to[out=-90,in=170] (init.west);
+  \node[flow, anchor=west] at (1.25,2.95) {Initial Vision\\and Funding};
+  \draw[garr] (env.north) to[out=90,in=190] (init.west);
+  \node[flow, anchor=east] at (1.0,1.45) {Roadmaps \&\\Guidance};
+  \leanEngine{5.3}{New\\features}
+  \draw[garr] (init.east) -- (5.25,2.0);
+  \node[flow] at (4.6,2.5) {Initial\\Requirements};
+  \draw[garr] (init.north) to[out=75,in=115] (11.15,2.25);
+  \node[flow] at (3.2,4.1) {Initial\\Architectural\\Vision};
+  \begin{scope}[xshift=2.6cm, yshift=-2.3cm]
+    \phasebar{2.7}{9.4}{1.8}
+    \node[plain, font=\tiny, anchor=north] at (7.4,-0.3) {Continuous stream of development};
+    \draw[ms] (2.7,-1.0) node[left, plain]{Stakeholder vision} -- (2.7,-0.25);
+    \draw[ms] (3.2,-1.5) node[left, plain]{Proven architecture} -- (3.2,-0.25);
+    \draw[ms] (6.2,-1.2) -- (6.2,-0.25);
+    \draw[ms] (8.6,-1.2) -- (8.6,-0.25);
+    \node[plain] at (7.4,-1.35) {Continued viability\\(several)};
+    \draw[ms] (12.1,-1.0) node[left, plain]{Sufficient functionality} -- (12.1,-0.25);
+    \draw[ms] (13.5,-1.5) node[left, plain]{Production ready} -- (13.5,-0.25);
+    \draw[ms] (13.85,-2.0) node[left, plain]{Delighted stakeholders} -- (13.85,-0.25);
+  \end{scope}
+\end{tikzpicture}}}
+
+% ---------- Continuous Delivery: Lean ----------
+\newcommand{\dadCDLeanLifecycle}{%
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}
+  \leanEngine{0}{New\\Work}
+  \node[plain] (env) at (5.4,6.0) {Envision the future};
+  \draw[garr] (env.south) to[out=-85,in=110] (5.85,2.25);
+  \node[flow, anchor=west] at (5.75,5.2) {Roadmaps \&\\Guidance};
+  \begin{scope}[xshift=0.6cm, yshift=-2.3cm]
+    \phasebar{0}{10.0}{0}
+    \node[plain, font=\tiny, anchor=north] at (5.0,-0.3) {Continuous stream of development};
+    \draw[ms] (9.6,-1.0) node[left, plain]{Sufficient functionality} -- (9.6,-0.25);
+    \draw[ms] (9.8,-1.5) node[left, plain]{Production ready} -- (9.8,-0.25);
+    \draw[ms] (10.0,-2.0) node[left, plain]{Delighted stakeholders} -- (10.0,-0.25);
+  \end{scope}
+\end{tikzpicture}}}
+
+% ---------- Exploratory (Lean Startup) ----------
+\newcommand{\dadExploratoryLifecycle}{%
+\begin{tikzpicture}[font=\small]
+  \node[font=\small\bfseries] (env) at (0,0) {Envision};
+  \node[font=\small\bfseries, align=center] (build) at (3.5,0) {Build a\\little};
+  \node[font=\small\bfseries] (dep) at (5.4,1.9) {Deploy};
+  \node[font=\small\bfseries, align=center] (obs) at (7.6,0) {Observe \&\\Measure};
+  \node[font=\small\bfseries] (prod) at (10.8,-1.0) {Productize};
+  \node[font=\small\bfseries] (drop) at (7.2,-3.3) {Drop};
+  \draw[garr, line width=1.6pt] (-1.6,1.4) to[out=-90,in=150] node[plain, font=\small, right, pos=0.3] {Initial\\Idea} (env.north west);
+  \draw[garr, line width=1.6pt] (env) -- node[plain, font=\small, above] {Hypothesis} (build);
+  \draw[garr, line width=1.6pt] (build.north) to[out=80,in=180] node[plain, font=\small, left, pos=0.6] {MVP(s)} (dep.west);
+  \draw[garr, line width=1.6pt] (dep.east) to[out=0,in=90] (obs.north);
+  \draw[garr, line width=1.6pt] (obs.west) to[out=190,in=-10] node[plain, font=\small, above] {Keep going} (build.east);
+  \draw[garr, line width=1.6pt] (obs.south west) to[out=-150,in=-30] node[plain, font=\small, above] {Pivot} (env.south);
+  \draw[garr, line width=1.6pt] (obs.south east) to[out=-40,in=180] node[plain, font=\small, above right] {Proven\\Idea(s)} (prod.west);
+  \draw[garr, line width=1.6pt] (obs.south) -- node[plain, font=\small, right] {Disproven\\Idea(s)} (drop.north);
+\end{tikzpicture}}
+
+% ---------- Program lifecycle ----------
+\newcommand{\dadProgramLifecycle}{%
+\begin{tikzpicture}
+  \draw[rounded corners=6pt] (0,0) rectangle (2.2,-7.0);
+  \node[plain] at (1.1,-0.8) {$\succ$ Work $\equiv$};
+  \node[plain] at (1.1,-3.2) {$\boxminus$\\Architecture};
+  \node[plain] at (1.1,-5.2) {People};
+  \node[plain] at (1.1,-6.6) {Coordinate};
+  \draw[rounded corners=6pt] (4.0,0) rectangle (6.0,-7.0);
+  \node[box, minimum width=1.6cm] (s1) at (5.0,-0.8) {Subteam 1};
+  \node[box, minimum width=1.6cm] (s2) at (5.0,-2.0) {Subteam 2};
+  \node[box, minimum width=1.6cm] (s3) at (5.0,-3.2) {Subteam 1};
+  \node[box, minimum width=1.6cm] (sn) at (5.0,-5.0) {Subteam n};
+  \node[plain] at (5.0,-6.5) {Parallel\\Development};
+  \foreach \y/\a/\b in {-0.8/Work Items/Dependencies, -3.0/Architecture\\Strategy/Feedback, -5.0/Direction/Issues} {
+    \draw[garr] (2.2,\y+0.0) -- node[flow, above] {\a} (4.0,\y+0.0);
+    \draw[garr] (4.0,\y-0.6) -- node[flow, above] {\b} (2.2,\y-0.6);
+  }
+  \node[box, minimum width=2cm] (it) at (5.0,-9.0) {Integration\\and Cross-Team\\Testing};
+  \draw[garr] (4.7,-7.0) -- node[flow, left] {Working\\Builds} (4.7,-8.4);
+  \draw[garr] (5.3,-8.4) -- node[flow, right] {Potential\\Issues} (5.3,-7.0);
+  \node[plain] (rel) at (8.0,-5.0) {Release\\solution\\into\\production};
+  \node[plain] (op) at (10.2,-5.0) {Operate and\\support solution in\\production};
+  \draw[garr] (rel) -- (op);
+  \draw[garr] (it.east) to[out=0,in=-90] node[flow, right, pos=0.6] {Consumable\\Solution} (rel.south);
+  \draw[garr] (op.north) to[out=90,in=20] node[flow, right, pos=0.3] {Change\\Requests} (1.4,0.05);
+  \begin{scope}[xshift=-0.6cm, yshift=-10.6cm]
+    \phasebar{1.6}{7.4}{0}
+    \draw[ms] (1.5,-0.9) node[left, plain]{Stakeholder vision} -- (1.6,-0.25);
+    \draw[ms] (2.2,-1.4) node[left, plain]{Proven architecture} -- (2.2,-0.25);
+    \draw[ms] (8.6,-0.8) node[left, plain]{Sufficient functionality} -- (8.7,-0.25);
+    \draw[ms] (8.85,-1.3) node[left, plain]{Production ready} -- (8.85,-0.25);
+    \draw[ms] (9.0,-1.8) node[left, plain]{Delighted stakeholders} -- (9.0,-0.25);
+  \end{scope}
+\end{tikzpicture}}
+
+% ---------- Choosing your WoW flowchart ----------
+\newcommand{\dadChooseWoW}{%
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}[q/.style={box, text width=2.3cm, font=\scriptsize, minimum height=1.2cm}, r/.style={cbox, font=\scriptsize\bfseries, text=capri}, yn/.style={font=\tiny, text=softyellow}]
+  \node[circle, fill=white, inner sep=2pt] (start) at (-2,0) {};
+  \node[q] (q1) at (0,0) {Has someone else chosen the lifecycle for you?};
+  \node[plain, text width=2.8cm] (conv) at (3.6,0) {Convince them to allow you to choose your WoW};
+  \node[q] (q2) at (0,-2) {Do you understand what customers want?};
+  \node[r] (exp) at (3.6,-2) {Exploratory};
+  \node[q] (q3) at (0,-4) {Is this a large program requiring a team of teams?};
+  \node[r] (prog) at (3.6,-4) {Program};
+  \node[q] (q4) at (0,-6.2) {Is this being funded as a project?};
+  \node[q] (q5) at (3.6,-6.2) {Is this low risk? Something you've done before?};
+  \node[q] (q6) at (7.2,-6.2) {Does the team have traditional skills/mindset?};
+  \node[q] (q7) at (10.8,-6.2) {The team wants to improve?};
+  \node[r] (trad) at (8.6,-4.0) {Traditional};
+  \node[q] (q8) at (0,-8.4) {Do you want to release often?};
+  \node[q] (q9) at (3.6,-8.4) {Do you face rapidly changing requirements or priorities?};
+  \node[r] (lean) at (7.4,-8.4) {Lean};
+  \node[q] (q10) at (0,-10.6) {Do you need to release very frequently?};
+  \node[q] (q11) at (3.6,-10.6) {Is the team willing to accept potential disruption to their WoW?};
+  \node[r] (agile) at (7.4,-10.6) {Agile};
+  \node[r] (cdl) at (-1.2,-12.6) {Continuous\\Delivery: Lean};
+  \node[r] (cda) at (1.4,-12.6) {Continuous\\Delivery: Agile};
+  \draw[arr] (start) -- (q1);
+  \draw[arr] (q1) -- node[yn, above]{Yes} (conv);
+  \draw[arr] (q1) -- node[yn, right]{No} (q2);
+  \draw[arr] (q2) -- node[yn, above]{No} (exp);
+  \draw[arr] (q2) -- node[yn, right]{Yes} (q3);
+  \draw[arr] (q3) -- node[yn, above]{Yes} (prog);
+  \draw[arr] (q3) -- node[yn, right]{No} (q4);
+  \draw[arr] (q4) -- node[yn, above]{Yes} (q5);
+  \draw[arr] (q5) -- node[yn, above]{Yes} (q6);
+  \draw[arr] (q6) -- node[yn, above]{Yes} (q7);
+  \draw[arr] (q7) -- node[yn, right]{No} (trad);
+  \draw[arr] (q5) -- node[yn, right]{No} (q9);
+  \draw[arr] (q6) -- node[yn, right]{No} (q9.north east);
+  \draw[arr] (q7.south) -- node[yn, right]{Yes} (q9.north east);
+  \draw[arr] (q4) -- node[yn, right]{No} (q8);
+  \draw[arr] (q8) -- node[yn, above]{No} (q9);
+  \draw[arr] (q8) -- node[yn, right]{Yes} (q10);
+  \draw[arr] (q9) -- node[yn, above]{Yes} (lean);
+  \draw[arr] (q9) -- node[yn, right]{No} (q11);
+  \draw[arr] (q11) -- node[yn, left]{No} (lean);
+  \draw[arr] (q11) -- node[yn, above]{Yes} (agile);
+  \draw[arr] (q10) -- node[yn, left]{Yes} (cdl);
+  \draw[arr] (q10) -- node[yn, right]{No} (cda);
+\end{tikzpicture}}}
+
+% ---------- Evolving lifecycles ----------
+\newcommand{\dadEvolvingLifecycles}{%
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[lc/.style={circle, draw=capri, fill=boxbg, minimum size=1.1cm, font=\scriptsize\bfseries, align=center}]
+  \draw[{Stealth}-{Stealth}, draw=softgreen, line width=1.2pt] (0,7) -- (0,0) -- (10.5,0);
+  \node[plain, anchor=east] at (-0.1,6.8) {Greater discipline\\Broader skills};
+  \node[plain, anchor=east] at (-0.1,0.3) {Greater bureaucracy\\Specialized skills};
+  \node[plain, anchor=north west, align=left] at (0,-0.1) {Infrequent releases\\Project teams\\Long feedback cycles\\Manual regression testing};
+  \node[plain, anchor=north east, align=right] at (10.5,-0.1) {Continuous releases\\Long-lived stable teams\\Short feedback cycles\\Automated regression testing};
+  \node[box] (trad) at (1.0,0.8) {Traditional};
+  \node[lc] (agile) at (2.8,2.6) {Agile};
+  \node[lc] (lean) at (4.6,5.4) {Lean};
+  \node[lc, text width=1.4cm, font=\tiny\bfseries] (cda) at (7.2,3.6) {Continuous Delivery: Agile};
+  \node[lc, text width=1.4cm, font=\tiny\bfseries] (cdl) at (9.3,6.2) {Continuous Delivery: Lean};
+  \draw[arr] (trad) -- node[plain, right, pos=0.6] {Reasonably stable work (for\\iteration)} (agile);
+  \draw[arr] (trad.north west) to[out=95,in=180] node[plain, left, pos=0.5] {New work arrives\\often} (lean.west);
+  \draw[arr] (agile) -- node[plain, right] {Drop iterations and\\increase flexibility of\\work prioritization} (lean);
+  \draw[arr] (agile) -- node[plain, below, sloped] {Shorten iterations\\and release cycle} (cda);
+  \draw[arr] (lean) -- node[plain, above, sloped] {Shorten release\\cycle} (cdl);
+  \draw[arr] (cda) -- node[plain, right] {Drop iterations and\\increase flexibility of\\work prioritization} (cdl);
+\end{tikzpicture}}}
+
+% ---------- Roles (Ambler & Lines 2012) ----------
+\newcommand{\person}[3]{\node[#1, circle, fill=#2, inner sep=2.2pt] (#3h) {}; }
+\newcommand{\dadRolesOverview}{%
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw (0,0) ellipse (4.2cm and 2.6cm);
+  \draw[dashed] (-1.1,0.2) ellipse (2.5cm and 2.2cm);
+  \foreach \x/\y/\n in {-2.1/1.0/Team\\Lead, -0.1/1.0/Product\\Owner, -2.1/-0.8/Team\\Member, -0.1/-0.8/Architecture\\Owner} {
+    \fill[capri] (\x,\y+0.55) circle (0.13); \fill[capri] (\x-0.15,\y+0.05) rectangle (\x+0.15,\y+0.38);
+    \node[r] at (\x,\y-0.25) {\n};
+  }
+  \fill[white] (2.6,0.75) circle (0.13); \fill[white] (2.45,0.25) rectangle (2.75,0.58);
+  \node[r] at (2.6,0) {Stakeholder};
+  \node[font=\scriptsize\bfseries] at (-1.1,-1.75) {Team Roles};
+  \node[font=\scriptsize\bfseries] at (0,-2.35) {Primary Roles};
+  \begin{scope}[yshift=-4.4cm]
+    \draw (0,0) ellipse (4.4cm and 1.4cm);
+    \foreach \x/\n in {-3.0/Specialist, -1.5/Independent\\Tester, 0/Domain\\Expert, 1.5/Technical\\Expert, 3.0/Integrator} {
+      \fill[softgreen] (\x,0.75) circle (0.13); \fill[softgreen] (\x-0.15,0.25) rectangle (\x+0.15,0.58);
+      \node[r] at (\x,-0.15) {\n};
+    }
+    \node[font=\scriptsize\bfseries] at (0,-1.0) {Secondary Roles};
+  \end{scope}
+\end{tikzpicture}}
+
+% ---------- Team structures ----------
+\newcommand{\produces}[2]{\draw[-{Triangle[length=3mm,width=5mm]}, line width=3mm, draw=capri!60] (#1) -- node[font=\tiny, text=white] {Produces} (#2);}
+\newcommand{\solution}[1]{\node[circle, fill=capri!70, minimum size=1.5cm, font=\scriptsize, text=black, align=center] at (#1) {\textbf{Consumable}\\\textbf{Solution}};}
+
+\newcommand{\dadSmallTeam}{%
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,0) rectangle (7,2);
+  \node[r] at (1.4,1.2) {Team Lead/\\Architecture Owner};
+  \node[r] at (3.8,1.2) {Team\\Members};
+  \node[r] at (5.8,1.2) {Product\\Owner};
+  \node[font=\small\bfseries, text=brightlavender, anchor=south east] at (6.9,0.05) {Small DAD Team};
+  \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,-0.3) rectangle (7,-2.3);
+  \node[r] at (1.0,-1.1) {Technical\\Expert(s)};
+  \node[r] at (2.6,-1.1) {Domain\\Expert(s)};
+  \node[r] at (4.3,-1.1) {Independent\\Tester(s)};
+  \node[r] at (6.0,-1.1) {Integrators};
+  \node[font=\small\bfseries, text=brightlavender, anchor=south east] at (6.9,-2.25) {Supporting Cast};
+  \produces{7.2,1.0}{8.7,1.0}
+  \solution{9.6,1.0}
+\end{tikzpicture}}
+
+\newcommand{\dadMediumTeam}[2]{% #1 = team label, #2 = show integrators (1/0)
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,0) rectangle (7,3);
+  \node[r] at (0.9,2.4) {Team\\Lead};
+  \node[r] at (2.2,2.4) {Product\\Owner};
+  \node[r] at (3.7,2.4) {Architecture\\Owner};
+  \node[r] at (0.9,1.0) {Specialist(s)};
+  \node[r] at (2.8,1.0) {Team Members};
+  \produces{3.9,1.0}{5.0,1.0}
+  \node[r] at (6.0,1.0) {$\square$\\Feature/\\Component};
+  \node[font=\small\bfseries, text=brightlavender, anchor=south east] at (6.9,0.05) {#1};
+  \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,-0.3) rectangle (7,-2.3);
+  \node[r] at (1.0,-1.1) {Technical\\Expert(s)};
+  \node[r] at (2.6,-1.1) {Domain\\Expert(s)};
+  \node[r] at (4.3,-1.1) {Independent\\Tester(s)};
+  \ifnum#2=1 \node[r] at (6.0,-1.1) {Integrators};
+    \draw[rounded corners=8pt, draw=brightlavender!50] (0.15,-0.15) -- (7.15,-0.15) -- (7.15,2.85);\fi
+  \node[font=\small\bfseries, text=brightlavender, anchor=south east] at (6.9,-2.25) {Supporting Cast};
+  \produces{7.2,1.5}{8.7,1.5}
+  \solution{9.6,1.5}
+\end{tikzpicture}}
+
+\newcommand{\dadLargeTeam}{%
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,0) rectangle (7,2.6);
+  \node[r] at (2.5,2.2) {Program Manager/Coordinator};
+  \node[r] (pc) at (1.2,0.9) {Product\\Coordination};
+  \node[r] (po) at (3.6,0.9) {Product\\Ownership};
+  \node[r] (ao) at (5.8,0.9) {Architecture\\Ownership};
+  \node[font=\small\bfseries, text=brightlavender, anchor=north east] at (7.0,-0.05) {Leadership Team};
+  \begin{scope}[yshift=-3.8cm]
+    \draw[rounded corners=8pt, draw=brightlavender!50] (0.15,-0.15) -- (7.15,-0.15) -- (7.15,2.85);
+    \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,0) rectangle (7,3);
+    \node[r] (tl) at (0.9,2.4) {Team\\Lead};
+    \node[r] (spo) at (2.2,2.4) {Product\\Owner};
+    \node[r] (sao) at (3.7,2.4) {Architecture\\Owner};
+    \node[r] at (0.9,1.0) {Specialist(s)};
+    \node[r] at (2.8,1.0) {Team Members};
+    \produces{3.9,1.0}{5.0,1.0}
+    \node[r] at (6.0,1.0) {$\square$\\Feature/\\Component};
+    \node[font=\small\bfseries, text=brightlavender, anchor=north east] at (7.0,-0.2) {DAD Subteam};
+  \end{scope}
+  \draw[-{Diamond[open]}] (tl.north) -- (pc.south);
+  \draw[-{Diamond[open]}] (spo.north) -- (po.south);
+  \draw[-{Diamond[open]}] (sao.north) -- (ao.south);
+  \begin{scope}[yshift=-5.0cm]
+    \draw[rounded corners=8pt, draw=brightlavender, line width=1pt] (0,-0.4) rectangle (7,-2.2);
+    \node[r] at (1.0,-1.2) {Technical\\Expert(s)};
+    \node[r] at (2.6,-1.2) {Domain\\Expert(s)};
+    \node[r] at (4.3,-1.2) {Independent\\Tester(s)};
+    \node[r] at (6.0,-1.2) {Integrators};
+    \node[font=\small\bfseries, text=brightlavender, anchor=north east] at (7.0,-2.25) {Supporting Cast};
+  \end{scope}
+  \produces{7.3,-0.6}{8.8,-0.6}
+  \solution{9.7,-0.6}
+\end{tikzpicture}}
+
+% =====================================================================
+% Lecture 3 diagrams: Kanban, scaling factors, selection factors
+% =====================================================================
+\tikzset{
+  card/.style={draw=white, fill=boxbg, minimum width=4.5mm, minimum height=4mm, inner sep=0pt, font=\tiny},
+  bcard/.style={card, draw=carminered, fill=carminered!25},
+  say/.style={draw=#1, rounded corners=3pt, fill=boxbg, font=\tiny, align=left, text width=3.1cm, inner sep=2pt},
+}
+
+% place a comma list of cards in a column starting at (#2,#3), 2 per row
+\newcommand{\cards}[3]{%
+  \foreach \c [count=\n from 0] in {#1} {
+    \pgfmathtruncatemacro{\r}{\n/2}\pgfmathtruncatemacro{\q}{mod(\n,2)}
+    \node[card] at ({#2+0.55*\q},{#3-0.5*\r}) {\c};
+  }}
+
+% \kboard{backlog}{selected}{ongoing}{done}{deploy}{live}{sel lim}{dev lim}{deploy-blocked 0/1}
+\newcommand{\kboard}[9]{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[capri] (0,0) rectangle (7.6,-3.2);
+  \draw[capri] (0,-0.75) -- (7.6,-0.75);
+  \foreach \x in {1.6,2.9,5.3,6.5} \draw[capri] (\x,0) -- (\x,-3.2);
+  \draw[capri, densely dotted] (4.1,-0.45) -- (4.1,-3.2);
+  \draw[capri] (2.95,-0.42) -- (5.25,-0.42);
+  \node[font=\scriptsize] at (0.8,-0.37) {Backlog};
+  \node[font=\scriptsize, align=center] at (2.25,-0.37) {Selected\\#7};
+  \node[font=\scriptsize, align=center] at (4.1,-0.2) {Develop #8};
+  \node[font=\tiny] at (3.5,-0.6) {Ongoing};
+  \node[font=\tiny] at (4.7,-0.6) {Done};
+  \node[font=\scriptsize, align=center] at (5.9,-0.37) {Deploy\\1};
+  \node[font=\scriptsize] at (7.05,-0.37) {Live!};
+  \cards{#1}{0.5}{-1.05}
+  \cards{#2}{1.98}{-1.05}
+  \cards{#3}{3.22}{-1.05}
+  \cards{#4}{4.42}{-1.05}
+  \ifnum#9=1 \node[bcard] at (5.9,-1.15) {#5}; \node[text=carminered, font=\scriptsize] at (5.9,-0.83) {$\blacktriangledown$};
+  \else \cards{#5}{5.9}{-1.05}\fi
+  \cards{#6}{6.78}{-1.05}
+\end{tikzpicture}}
+
+% Scaling factors (radar of seven factors)
+\newcommand{\dadScalingFactors}{%
+\begin{tikzpicture}[font=\scriptsize]
+  \def\R{4.6}
+  \foreach \ang/\col/\title/\ticks/\side in {
+      90/brightlavender/Team Size/{2,10,25,100,250+}/west,
+      30/softorange/Geographic Distribution/{Colocated,Same Building,Same Time Zone,Global}/north west,
+      -20/capri/Organizational Distribution/{Startup,Single Organization,Paid Partners,Coalition Partners}/south west,
+      -62/brightlavender/Skill Availability/{Available Now,Available Soon,Easy to Acquire,Difficult to Acquire}/west,
+      -118/brightlavender/Compliance/{Informal,Internal Oversight,External Standards,Regulatory Oversight,Existential}/east,
+      -160/capri/Solution Complexity/{New Stand-alone,New Integrated,Legacy,Multi-environment Legacy}/south east,
+      150/carminered/Domain Complexity/{Straightforward,Complex,Very Complex,Rapidly Evolving}/north east} {
+    \draw[\col, line width=0.8pt] (0,0) -- (\ang:\R);
+    \node[text=\col, font=\small\bfseries, align=center] at (\ang:\R+0.8) {\title};
+    \foreach \t [count=\i] in \ticks {
+      \fill[\col] (\ang:{0.3+0.85*\i}) circle (1.6pt);
+      \node[font=\tiny, anchor=\side, inner sep=2pt] at (\ang:{0.3+0.85*\i}) {\t};
+    }
+  }
+\end{tikzpicture}}
+
+% Selection factors: \selscale{y}{left}{right}{title}{list of pos/label}
+\newcommand{\selscale}[5]{%
+  \draw[{Stealth}-{Stealth}, line width=1pt] (0,#1) -- (10,#1);
+  \node[anchor=east, font=\scriptsize] at (-0.1,#1) {#2};
+  \node[anchor=west, font=\scriptsize] at (10.1,#1) {#3};
+  \node[font=\scriptsize] at (5,#1-0.35) {#4};
+  \foreach \p/\l [count=\j] in {#5} { \pgfmathsetmacro{\hh}{0.3+0.3*mod(\j,2)} \draw ({1.25*\p},#1) -- ({1.25*\p},#1+\hh); \node[font=\tiny\bfseries, text=softyellow, anchor=south, inner sep=1pt] at ({1.25*\p},#1+\hh) {\l}; }
+}
+\newcommand{\dadSelectionFactors}{%
+\begin{tikzpicture}
+  \selscale{0}{High}{Low}{Team Skills}{1.3/CD:L, 1.9/CD:A, 2.4/E, 2.9/LA, 6.0/T}
+  \selscale{-1.6}{Flexible}{Rigid}{Team Culture}{0.8/E, 1.3/CD:L, 1.9/CD:A, 2.6/A, 6.6/L, 7.0/T}
+  \selscale{-3.2}{Flexible}{Rigid}{Organizational Culture}{0.9/E, 1.4/CD:L, 2.0/CD:A, 2.7/A, 6.4/L, 7.0/T}
+  \selscale{-4.8}{Decomposable}{Single Release}{Nature of the Problem}{1.4/CD:L, 2.0/CD:A, 2.6/A, 3.2/E, 3.8/L, 7.2/T}
+  \selscale{-6.4}{Flexible}{Rigid}{Business Constraints}{1.2/E, 3.0/A, 4.3/CD:A, 5.2/CD:L, 6.3/L, 6.9/T}
+  \node[box, align=left, anchor=north west, font=\scriptsize] at (12.6,0.3) {A -- Agile\\CD:A -- Continuous Delivery: Agile\\CD:L -- Continuous Delivery: Lean\\E -- Exploratory\\L -- Lean\\T -- Traditional};
+\end{tikzpicture}}
+
+% Evolving lifecycles (2): typical improvement paths
+\newcommand{\evpath}[2]{% y, list of stage/time
+  \def\xx{0}
+  \foreach \s/\t [count=\i] in {#2} {
+    \node[box, font=\tiny, text width=1.6cm, minimum height=7mm] (n\i) at ({3.5*(\i-1)},#1) {\s};
+    \ifnum\i>1 \pgfmathtruncatemacro{\pr}{\i-1}\draw[arr] (n\pr) -- node[above, font=\tiny] {\t} (n\i);\fi
+  }}
+\newcommand{\dadEvolvingPaths}{%
+\begin{tikzpicture}
+  \evpath{0}{Traditional/, Agile/3--6 months}
+  \evpath{-1.1}{Traditional/, Lean/1--2 months}
+  \evpath{-2.2}{Traditional/, Lean/1--2 months, Continuous Delivery: Lean/3--6 months}
+  \evpath{-3.3}{Traditional/, Agile/3--6 months, Lean/1--2 months}
+  \evpath{-4.4}{Traditional/, Agile/3--6 months, Lean/1--2 months, Continuous Delivery: Lean/1--2 months}
+  \evpath{-5.5}{Traditional/, Agile/3--6 months, Continuous Delivery: Agile/3--6 months, Continuous Delivery: Lean/1--2 months}
+\end{tikzpicture}}
+
+% Agile Alliance subway map of agile practices
+\newcommand{\agileSubwayMap}{%
+\begin{tikzpicture}[x=0.0135cm, y=-0.0135cm, ln/.style={line width=2.6pt, rounded corners=8pt}, st/.style={circle, draw=white, fill=black, line width=1pt, minimum size=2.4mm, inner sep=0pt}, sl/.style={font=\tiny, align=center, inner sep=3.5pt}]
+  \definecolor{xp}{rgb}{0.0,0.75,0.85}\definecolor{teams}{rgb}{0.98,0.70,0.25}\definecolor{lean}{rgb}{0.97,0.58,0.45}
+  \definecolor{scrum}{rgb}{0.85,0.15,0.30}\definecolor{pm}{rgb}{0.95,0.40,0.15}\definecolor{devops}{rgb}{0.25,0.50,0.80}
+  \definecolor{design}{rgb}{0.50,0.30,0.65}\definecolor{testing}{rgb}{0.45,0.75,0.25}\definecolor{fund}{rgb}{0.7,0.7,0.7}
+  % lines
+  \draw[ln, fund] (500,686) -- (946,686);
+  \draw[ln, lean] (303,268) -- (303,192) -- (467,192);
+  \draw[ln, scrum] (467,192) -- (895,192) -- (895,268);
+  \draw[ln, scrum] (467,192) -- (424,192) -- (424,493) -- (539,493) -- (580,493) -- (580,686);
+  \draw[ln, pm] (895,268) -- (895,378) -- (778,378) -- (778,606) -- (660,606) -- (660,686);
+  \draw[ln, xp] (228,493) -- (1168,493);
+  \draw[ln, teams] (228,568) -- (228,420) -- (308,420) -- (308,606) -- (500,606) -- (500,686);
+  \draw[ln, devops] (896,427) -- (946,427) -- (946,686);
+  \draw[ln, design] (940,362) -- (1000,362) -- (1000,493) -- (1130,493) -- (1130,568) -- (1005,568) -- (1005,716);
+  \draw[ln, testing] (971,232) -- (1168,232) -- (1168,716);
+  % stations: x/y/label/anchor
+  \foreach \x/\y/\l/\a in {
+    303/268/Lead\\Time/west, 376/192/Kanban\\Board/north, 467/192/Definition\\of Done/south,
+    544/192/Definition\\of Ready/north, 620/192/Point\\Estimates/south, 698/192/Relative\\Estimation/north,
+    777/192/Planning\\Poker/south, 850/192/Backlog/south, 895/268/Backlog\\Refinement/east,
+    424/268/Task\\Board/west, 424/346/Burndown\\Chart/west, 424/420/Three\\Questions/west,
+    472/493/Daily\\Meeting/north, 539/493/Iterations/south, 634/493/Velocity/north, 716/493/Frequent\\Releases/north,
+    778/493/User\\Stories/south west, 856/493/Collective\\Ownership/north, 946/493/Continuous\\Integration/south east,
+    1050/493/Simple\\Design/north, 1095/493/Refactoring/south, 1168/493/TDD/west,
+    228/493/Sustainable\\Pace/east, 308/493/Pair\\Programming/north west, 381/493/Sign up/south,
+    228/568/Project\\Charters/north, 268/420/Scrum of\\Scrums/south, 308/450/Niko-\\Niko/east,
+    308/568/Team\\Room/east, 384/606/Heartbeat\\Retrospective/north, 458/606/Facilitation/south,
+    500/686/Team/south east, 580/686/Iterative\\Development/north, 660/686/Incremental\\Development/north, 946/686/Version\\Control/north east,
+    895/330/Personas/east, 821/378/Story\\Mapping/south, 778/420/Story\\Splitting/east, 778/568/3 C's/west, 704/606/INVEST/north,
+    896/427/Continuous Deployment/south, 946/606/Backlog\\Refinement/east,
+    940/362/Ubiquitous\\Language/south west, 1095/568/Rule of\\Simplicity/south east, 1005/644/Quick Design\\Session/east, 1005/716/CRC\\Cards/east,
+    971/232/Role\\Feature/south, 1050/232/Given\\When\\Then/north, 1122/232/BDD/south,
+    1168/277/ATDD/east, 1168/345/Acceptance\\Tests/east, 1168/420/Mock\\Objects/east, 1168/568/Unit\\Tests/east,
+    1168/646/Exploratory\\Testing/east, 1168/716/Usability\\Testing/east}
+  { \node[st] at (\x,\y) {}; \node[sl, anchor=\a] at ($(\x,\y)+(0,0)$) {\l}; }
+  % legend
+  \foreach \c/\n [count=\i from 0] in {xp/Extreme Programming, teams/Teams, lean/Lean, scrum/Scrum, pm/Product Management, devops/DevOps, design/Design, testing/Testing, fund/Fundamentals} {
+    \pgfmathtruncatemacro{\col}{\i/3}\pgfmathtruncatemacro{\row}{mod(\i,3)}
+    \draw[line width=3pt, \c] ({260+330*\col},{790+30*\row}) -- ++(60,0);
+    \node[font=\scriptsize, anchor=west] at ({330+330*\col},{790+30*\row}) {\n};
+  }
+\end{tikzpicture}}
+
+\begin{document}
+\maketitle
+
+\begin{Large}
+\tableofcontents
+\end{Large}
+\newpage
+% =====================================================================
+\part{Agile Development: Basics (Lecture 1)}
+% =====================================================================
+
+\section{Software Development Methodologies}
+
+\subsection{Software Development Methodology (SDM)}
+\begin{itemize}
+  \item A framework for applying software engineering practices with the specific aim of providing the necessary means for developing software-intensive systems.
+  \item Consisting of two main parts:
+  \begin{itemize}
+    \item A set of modeling conventions comprising a \textbf{Modeling Language} (syntax and semantics).
+    \item A \textbf{Process}, which
+    \begin{itemize}
+      \item provides guidance as to the order of the activities,
+      \item specifies what artifacts should be developed using the Modeling Language,
+      \item directs the tasks of individual developers and the team as a whole, and
+      \item offers criteria for monitoring and measuring a project's products and activities.
+    \end{itemize}
+  \end{itemize}
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[node distance=6mm and 10mm]
+  \node[pbox, minimum width=3.6cm] (sdm) {\textbf{SDM}};
+  \node[cbox, below left=of sdm, text width=4.6cm] (ml) {\textbf{Modeling Language}\\syntax + semantics};
+  \node[gbox, below right=of sdm, text width=5.2cm] (pr) {\textbf{Process}\\order of activities $\cdot$ artifacts $\cdot$\\tasks of developers/team $\cdot$\\monitoring \& measuring criteria};
+  \draw[arr] (sdm) -- (ml);
+  \draw[arr] (sdm) -- (pr);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Object-Oriented Software Development Methodology (OOSDM)}
+\begin{itemize}
+  \item Specifically aimed at viewing, modeling and implementing the system as a collection of interacting objects.
+  \item First appeared in late 1980s.
+  \item Categorized as
+  \begin{itemize}
+    \item Seminal (First and Second Generations)
+    \item Integrated (Third Generation)
+    \item Agile
+  \end{itemize}
+  \item UML was the result of the `war' among seminal methodologies.
+  \item Process has now replaced modeling language as the main contentious issue.
+\end{itemize}
+
+\section{Agile Development}
+
+\subsection{Brief History}
+\begin{itemize}
+  \item First appeared in 1995.
+  \item The once-common perception that agile methodologies are nothing but controlled code-\&-fix approaches, with little or no sign of a clear-cut process, is only true of a small -- albeit influential -- minority.
+  \item Essentially based on practices of program design, coding and testing that are believed to enhance software development flexibility and productivity.
+  \item Most agile methodologies incorporate explicit processes, although striving to keep them as lightweight as possible.
+\end{itemize}
+
+\subsection{Major Agile Methodologies}
+\begin{center}
+\begin{tabular}{l l}
+  \hline
+  \textbf{Methodology} & \textbf{Years} \\ \hline
+  DSDM -- Dynamic Systems Development Method & 1994..2014 \\
+  Scrum & 1995..2020 \\
+  XP -- Extreme Programming & 1996, 1999, 2004, 2013 \\
+  ASD -- Adaptive Software Development & 1997 \\
+  Crystal Family: Orange, Orange Web, Clear & 1998, 2001, 2004 \\
+  FDD -- Feature-Driven Development & 1999, 2002 \\
+  AUP -- Agile Unified Process & 2005 \\
+  DAD -- Disciplined Agile Delivery & 2012, 2020 \\ \hline
+\end{tabular}
+\end{center}
+
+\subsection{Agile Methodologies: Evolution Map}
+The evolution map traces where the agile methodologies came from (timeline runs top to bottom; boxed items are agile methods; dashed arrows feed into the Agile Manifesto).
+
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, every node/.style={align=center}]
+  % timeline
+  \draw[arr] (0,10) -- (0,-0.6);
+  \draw (-0.15,7.6) -- (0.15,7.6) node[left=3mm] {1990};
+  \draw (-0.15,2.4) -- (0.15,2.4) node[left=3mm] {2000};
+
+  % roots
+  \node (oo)   at (1.4,8.2) {Object oriented\\approaches};
+  \node (proto) at (6.2,10.3) {Prototyping methodology\\(e.g., Lantz, 1986)};
+  \node (evo)  at (4.2,9.3) {Evolutionary life-cycle\\(Gilb, 1988)};
+  \node (spiral) at (8.6,9.6) {Spiral model\\(Boehm, 1986)};
+  \node (npd)  at (10.2,8.8) {New product development game\\(Takeuchi and Nonaka, 1986)};
+  \node (fict) at (15.2,10.6) {Fiction of universal methods\\(Malouin and Landry, 1983)};
+
+  % 1990s
+  \node (rad)  at (5.6,7.4) {Rapid application\\development (RAD)\\(e.g., Martin, 1991)};
+  \node (inet) at (12.6,7.6) {Internet technologies,\\distributed software\\development};
+  \node (me)   at (14.6,7.5) {Methodology\\Engineering\\(Kumar and\\Welke, 1992)};
+  \node (ameth) at (16.8,7.4) {Amethodological IS\\development\\(Baskerville, 1992;\\Truex et al., 2001)};
+  \node (radical) at (3.4,5.8) {RADical software\\development (Bayer\\and Highsmith, 1994)};
+  \node[pbox, font=\scriptsize] (dsdm) at (6.6,5.7) {Dynamic systems\\development method\\(DSDM, 1995)};
+  \node[pbox, font=\scriptsize] (scrum) at (10.0,6.1) {Scrum development\\process\\(Schwaber, 1995;\\Schwaber and\\Beedle, 2001)};
+  \node (sas)  at (12.6,5.5) {Synch-and-stabilize\\approach (Microsoft)\\(Cusumano and Selby, 1995;\\1997)};
+  \node (oss)  at (15.2,5.8) {Open Source\\Software (OSS)\\development};
+  \node (uml)  at (0.9,4.4) {Unified modeling\\language (UML)};
+  \node[pbox, font=\scriptsize] (crystal) at (3.6,4.2) {Crystal family\\of methodologies\\(Cockburn, 1998; 2001)};
+  \node[pbox, font=\scriptsize] (xp) at (9.0,4.1) {Extreme Programming (XP)\\(Beck, 1999)};
+  \node (isdev) at (16.6,4.0) {IS development in\\emergent organizations\\(Truex et al., 1999)};
+
+  % 2000s
+  \node (rup)  at (1.4,2.2) {Rational Unified\\Process (RUP)\\(Kruchten, 2000)};
+  \node[pbox, font=\scriptsize] (asd) at (7.6,2.9) {Adaptive Software Development\\(ASD) (Highsmith, 2000)};
+  \node[pbox, font=\scriptsize] (isd) at (13.0,2.8) {Internet-speed development\\(Cusumano and Yoffie, 1999;\\Baskerville et al., 2001;\\Baskerville and Pries-Heje, 2001)};
+  \node[pbox, font=\scriptsize] (fdd) at (4.2,0.9) {Feature-Driven\\Development (FDD)\\(Palmer and Felsing, 2002)};
+  \node[rbox, font=\scriptsize] (man) at (7.6,1.5) {Agile manifesto\\(Beck et al., 2001)};
+  \node[pbox, font=\scriptsize] (pp) at (11.0,1.1) {Pragmatic\\Programming (PP)\\(Hunt and Thomas,\\2000)};
+  \node[pbox, font=\scriptsize] (am) at (8.0,0.0) {Agile Modeling (AM)\\(Ambler, 2002)};
+
+  % arrows
+  \draw[arr] (proto) -- (rad);
+  \draw[arr] (evo) -- (rad);
+  \draw[arr] (spiral) -- (rad);
+  \draw[arr] (spiral.east) to[out=0,in=90] (sas.north);
+  \draw[arr] (npd) -- (scrum);
+  \draw[arr] (fict) -- (me);
+  \draw[arr] (rad) -- (radical);
+  \draw[arr] (rad) -- (dsdm);
+  \draw[arr] (rad.north east) to[out=0,in=90] (xp.north);
+  \draw[arr] (oo) -- (uml);
+  \draw[arr] (oo) -- (crystal);
+  \draw[arr] (uml) -- (rup);
+  \draw[arr] (uml) -- (fdd);
+  \draw[arr] (radical) -- (asd);
+  \draw[arr] (inet) -- (isd);
+  \draw[arr] (inet) -- (oss);
+  \draw[arr] (me) -- (isd);
+  \draw[arr] (ameth) -- (isdev);
+  \draw[arr] (isdev) -- (isd);
+  \draw[arr] (sas) -- (isd);
+  \draw[arr] (rup.south) |- (am.west);
+  \draw[arr] (xp.south) |- (am.east);
+  \draw[darr] (crystal) -- (man);
+  \draw[darr] (asd) -- (man);
+  \draw[darr] (xp) -- (man);
+  \draw[darr] (scrum.south) |- (man.east);
+  \draw[darr] (pp) -- (man);
+\end{tikzpicture}}
+\end{center}
+\src{Abrahamsson et al. 2003}
+
+\subsection{Agile Manifesto}
+\begin{center}
+\fbox{\begin{minipage}{0.85\textwidth}\centering
+\medskip
+We are uncovering better ways of developing software by doing it and helping others do it.\\
+Through this work we have come to value:
+\bigskip
+
+{\large\textbf{Individuals and interactions}} over processes and tools\\[2pt]
+{\large\textbf{Working software}} over comprehensive documentation\\[2pt]
+{\large\textbf{Customer collaboration}} over contract negotiation\\[2pt]
+{\large\textbf{Responding to change}} over following a plan
+\bigskip
+
+That is, while there is value in the items on the right, we value the items on the left more.
+\medskip
+\end{minipage}}
+\end{center}
+
+\subsection{Agile Principles}
+\begin{enumerate}
+  \item Our highest priority is to satisfy the customer through early and continuous delivery of valuable software.
+  \item Welcome changing requirements, even late in development. Agile processes harness change for the customer's competitive advantage.
+  \item Deliver working software frequently, from a couple of weeks to a couple of months, with a preference to the shorter timescale.
+  \item Business people and developers must work together daily throughout the project.
+  \item Build projects around motivated individuals. Give them the environment and support they need, and trust them to get the job done.
+  \item The most efficient and effective method of conveying information to and within a development team is face-to-face conversation.
+  \item Working software is the primary measure of progress.
+  \item Agile processes promote sustainable development. The sponsors, developers, and users should be able to maintain a constant pace indefinitely.
+  \item Continuous attention to technical excellence and good design enhances agility.
+  \item Simplicity---the art of maximizing the amount of work not done---is essential.
+  \item The best architectures, requirements, and designs emerge from self-organizing teams.
+  \item At regular intervals, the team reflects on how to become more effective, then tunes and adjusts its behaviour accordingly.
+\end{enumerate}
+
+\section{Applicability of Agile Development}
+\begin{itemize}
+  \item Agile development is not the proper solution in all problem situations.
+  \item We will discuss agile development's applicability based on the categories of problem situations proposed by the \textbf{Cynefin Framework}.
+  \begin{itemize}
+    \item Cynefin, pronounced `ku-nev-in', is a Welsh word for \emph{habitat}:
+    \begin{itemize}
+      \item It signifies the factors in our environment/experience that influence us in incomprehensible ways.
+    \end{itemize}
+    \item The Cynefin Framework is a sense-making framework that helps us understand the situation in which we have to operate, and decide on a situation-appropriate approach.
+  \end{itemize}
+  \item Defines and compares the characteristics of five different domains: \textbf{Simple (Obvious)}, \textbf{Complicated}, \textbf{Chaotic}, \textbf{Complex}, and \textbf{Disorder}.
+\end{itemize}
+
+\subsection{Cynefin Framework}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize]
+  \def\W{8.4} \def\H{6.6}
+  \node[cbox, text width=7.6cm, anchor=south east, align=left] (cx) at (-0.25,0.25) {%
+    \centering{\normalsize\textbf{Complex}}\\ \centering\textit{Probe, Sense, Respond}\par\raggedright
+    $\bullet$ Explore to learn about problem, then inspect, and then adapt\\
+    $\bullet$ Requires creative/innovative approaches\\
+    $\bullet$ Create safe-fail environment for experimentation to discover patterns\\
+    $\bullet$ Increase levels of interaction/communication\\
+    $\bullet$ Domain of emergence\\
+    $\bullet$ We'll know in hindsight\\
+    $\bullet$ More unpredictable than predictable};
+  \node[cbox, text width=7.6cm, anchor=south west, align=left] (cd) at (0.25,0.25) {%
+    \centering{\normalsize\textbf{Complicated}}\\ \centering\textit{Sense, Analyze, Respond}\par\raggedright
+    $\bullet$ Assess the situation, investigate several options, base response on good practice\\
+    $\bullet$ Use experts to gain insight\\
+    $\bullet$ Use metrics to gain control\\
+    $\bullet$ Domain of good practices\\
+    $\bullet$ Multiple right answers\\
+    $\bullet$ Cause and effect are discoverable but not immediately apparent\\
+    $\bullet$ More predictable than unpredictable};
+  \node[cbox, text width=7.6cm, anchor=north east, align=left] (ch) at (-0.25,-0.25) {%
+    \centering{\normalsize\textbf{Chaotic}}\\ \centering\textit{Act, Sense, Respond}\par\raggedright
+    $\bullet$ Act immediately, then inspect to see if situation has stabilized, then adapt to try to migrate context to complex domain\\
+    $\bullet$ Many decisions to make; no time to think\\
+    $\bullet$ Immediate action to reestablish order\\
+    $\bullet$ Look for what works instead of right answers\\
+    $\bullet$ Domain of the novel\\
+    $\bullet$ No one knows\\
+    $\bullet$ No clear cause and effect};
+  \node[cbox, text width=7.6cm, anchor=north west, align=left] (sm) at (0.25,-0.25) {%
+    \centering{\normalsize\textbf{Simple}}\\ \centering\textit{Sense, Categorize, Respond}\par\raggedright
+    $\bullet$ Assess situation facts, categorize them, base response on established practice\\
+    $\bullet$ Domain of best practices\\
+    $\bullet$ Stable domain (not likely to change)\\
+    $\bullet$ Clear cause-and-effect relationships are evident to everyone\\
+    $\bullet$ A correct answer exists\\
+    $\bullet$ Fact-based management};
+  \node[rbox, font=\small\bfseries, fill=boxbg] at (0,0) {Disorder};
+\end{tikzpicture}
+\end{center}
+\src{Rubin 2012}
+
+\subsection{Complex Domain}
+\begin{itemize}
+  \item In complex problems, things are more unpredictable than they are predictable.
+  \item If there is a right answer, we will know it only with hindsight; this is the domain of \textbf{emergence}.
+  \item We need to \textbf{probe} to learn about the problem, then \textbf{sense} and \textbf{respond} based on our learning.
+  \item Working in complex domains requires creative and innovative approaches. Routine solutions simply don't apply.
+  \item We need to create a safe-fail environment for experimentation so that we can discover important information.
+  \item In this environment high levels of interaction and communication are essential.
+  \item Innovative new-product development falls into this category, as does enhancing existing products with innovative new features.
+  \item \textbf{Agile methodologies are particularly well suited for operating in a complex domain.}
+\end{itemize}
+
+\subsection{Complicated Domain}
+\begin{itemize}
+  \item In complicated problems, things are more predictable than unpredictable.
+  \item Complicated problems are the domain of \textbf{good practices} dominated by experts.
+  \item There might be multiple right answers, but expert diagnosis is required to figure them out.
+  \item The approach is to \textbf{sense} what's coming in, \textbf{analyze} using expert knowledge, and \textbf{respond} by deciding on and applying good practices.
+  \item Suitable methodologies:
+  \begin{itemize}
+    \item Lighter agile methodologies such as Scrum can work in a complicated domain (e.g., software maintenance), but they might not be the best solutions.
+    \item Heavier agile methodologies such as DSDM and DAD are better suited because they are analysis and design processes based on expert knowledge and good practices.
+    \item As complexity increases, model-based heavyweight methodologies prevail.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Simple (Obvious) Domain}
+\begin{itemize}
+  \item In simple (obvious) problems, the domain is stable and everyone can see cause and effect.
+  \item Often the right answer is obvious and undisputed.
+  \item This is the domain of legitimate \textbf{best practices}; there are known solutions.
+  \item Once we assess the facts of our situation and categorize them, we can respond by determining and applying the proper predefined solution (\textbf{sense, categorize, respond}).
+  \item Agile methodologies can be used in a simple (obvious) domain, but they may not be the most efficient tools.
+  \begin{itemize}
+    \item Using a process with a well-defined, repeatable set of steps that are known to solve the problem would be a better fit.
+    \item For example, if we want to reproduce the same product over and over again, a well-defined assembly-line process would be a better fit than Scrum.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Chaotic Domain}
+\begin{itemize}
+  \item In chaotic problems, there is a crisis and we need to act immediately to prevent further harm and reestablish at least some order.
+  \item There is no clear cause and effect.
+  \item There are many decisions to make, and no time to think.
+  \item No one knows the answers.
+  \item We have to look for what works instead of the right answers.
+  \item We need to \textbf{act} immediately, then inspect (\textbf{sense}) to see if the situation has stabilized, and then adapt (\textbf{respond}) to migrate the context to the complex domain.
+  \item Agile methodologies are not the best solutions in a chaotic domain.
+  \begin{itemize}
+    \item In such domains, we are not interested in prioritizing a backlog of work and determining what work to perform in the next iteration. We need to act fast.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Disorder}
+\begin{itemize}
+  \item You are in the disorder domain when you don't know which of the other domains you are in.
+  \begin{itemize}
+    \item This is a dangerous place to be because you don't know how to make sense of your situation.
+    \item In such cases, people tend to interpret and act according to their personal preferences for action; this is often a recipe for disaster.
+  \end{itemize}
+  \item When in the disorder domain, the way out is to break down the situation into constituent parts and assign each to one of the other four domains.
+  \item You are not trying to apply methodologies in the disorder domain; you are trying to get out of this domain.
+\end{itemize}
+
+\subsection{Summary: Domains vs.\ Agile Suitability}
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{l l l X}
+  \hline
+  \textbf{Domain} & \textbf{Approach} & \textbf{Practices} & \textbf{Agile suitability} \\ \hline
+  Complex & Probe, Sense, Respond & Emergent & Particularly well suited \\
+  Complicated & Sense, Analyze, Respond & Good practices & Light agile (Scrum) can work; heavier agile (DSDM, DAD) better; heavyweight as complexity grows \\
+  Simple (Obvious) & Sense, Categorize, Respond & Best practices & Usable but not most efficient; repeatable defined process better \\
+  Chaotic & Act, Sense, Respond & Novel & Not the best; act fast \\
+  Disorder & Break down into parts & -- & Not applied; get out of this domain \\ \hline
+\end{tabularx}
+\end{center}
+
+\subsection{Interrupt-Driven Contexts}
+\begin{itemize}
+  \item Plan-based agile methodologies (such as Scrum) are not well suited to highly interrupt-driven (or request-driven) work.
+  \begin{itemize}
+    \item Interrupts may disrupt your plans and constantly change your priorities, prohibiting reliable planning of iterations of a week or more.
+    \item For example, during product support, the plan (or backlog) is populated continuously as you receive support requests.
+  \end{itemize}
+  \item In interrupt-driven environments you would be better off considering an alternative agile approach called \textbf{Kanban}.
+  \begin{itemize}
+    \item Kanban is not a stand-alone process solution, but instead an approach that is overlaid on an existing process.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Cynefin and Software Development}
+\begin{itemize}
+  \item The many facets of software development and support will not fit nicely into just one Cynefin domain.
+  \item Most software development work falls in the domains of complicated or complex.
+  \item However, software development is a rich endeavor, with aspects that overlap and activities that fall into all of the different domains.
+  \begin{itemize}
+    \item It should be noted that the spectrum of work can range from innovative new-product development to maintenance/support.
+  \end{itemize}
+\end{itemize}
+
+\subsection{References (Lecture 1)}
+\begin{itemize}
+  \item Ramsin, R., Paige, R.F., ``Process-centered review of object-oriented software development methodologies.'' ACM Computing Surveys, Vol.~40, No.~1 (February), Article 3, pp.~1--89, 2008.
+  \item Abrahamsson, P., Warsta, J., Siponen, M.T., Ronkainen, J., ``New directions on agile methods: A comparative analysis.'' In Proceedings of the International Conference on Software Engineering (ACM/ICSE 2003), pp.~244--254, 2003.
+  \item Beck, K., et al., ``Manifesto for Agile Software Development.'' 2001, Available online at: \url{http://agilemanifesto.org} (Last visited: 14 September 2024).
+  \item Snowden, D.J., Boone, M.E., ``A Leader's Framework for Decision Making.'' Harvard Business Review, November 2007.
+\end{itemize}
+% =====================================================================
+\part{DAD Framework (Lecture 2)}
+% =====================================================================
+
+\section{DAD: Disciplined Agile Delivery}
+DAD is an agile process framework with the following characteristics:
+\begin{itemize}
+  \item \textbf{People first:} Supports a tailorable, robust set of roles, rights, and responsibilities.
+  \item \textbf{Learning-oriented:} Based on the lessons learnt during projects.
+  \item \textbf{Hybrid:} Integrates great ideas from various methodologies.
+  \item \textbf{Full delivery lifecycle:} Covers the full delivery lifecycle.
+  \item \textbf{Support for multiple lifecycles:} Supports six lifecycles.
+  \item \textbf{Complete:} Fully covers development, modeling, architecture, management, requirements/outcomes, documentation, governance and other strategies.
+  \item \textbf{Context-sensitive:} Tailored to effectively address the project situation at hand.
+  \item \textbf{Consumable solutions over working software:} Potentially shippable software is a good start but we need consumable solutions that delight our customers.
+  \item \textbf{Self-organization with appropriate governance:} Self-organizing teams work in an enterprise-aware manner, governed appropriately by senior leadership.
+\end{itemize}
+
+\section{Generic Agile Project Lifecycle (as seen in DAD)}
+\begin{center}
+\dadGenericLifecycle
+\end{center}
+\src{Ambler \& Lines 2020 --- Copyright 2012 Disciplined Agile Consortium}
+
+\subsection{Phases}
+DAD sees the generic agile project lifecycle as consisting of three phases:
+\begin{itemize}
+  \item \textbf{Inception:} We do just enough to get organized and go in the right direction.
+  \begin{itemize}
+    \item The team will form itself, perform initial requirements/architecture exploration, initial planning, alignment with the organization, and securing funding.
+    \item This phase should be kept as simple and as short as possible; the average agile/lean team spends \textbf{11 work days} in Inception activities.
+  \end{itemize}
+  \item \textbf{Construction:} The aim is to produce a consumable solution with sufficient functionality, a \textbf{Minimal Marketable Release (MMR)}, to Stakeholders.
+  \begin{itemize}
+    \item The team will work closely with Stakeholders to understand their needs, build a quality solution, get feedback regularly, and then act on that feedback.
+    \item The team will be performing analysis, design, programming, testing, and management activities potentially every single day.
+  \end{itemize}
+  \item \textbf{Transition:} The aim is to successfully release the solution into Production.
+  \begin{itemize}
+    \item The average agile/lean team spends \textbf{6 to 8.5 work days} on Transition activities.
+  \end{itemize}
+\end{itemize}
+
+\section{DAD: Process Goals}
+\begin{center}
+\resizebox{\textwidth}{!}{\dadProcessGoals}
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD: Lifecycles}
+DAD supports six lifecycles for teams to choose from:
+\begin{itemize}
+  \item \textbf{Agile:} Based on the Scrum lifecycle, teams following this project lifecycle will produce consumable solutions via short iterations (aka sprints or time boxes).
+  \item \textbf{Continuous Delivery -- Agile:} Teams work in very short iterations, typically one week or less; at the end of each iteration, the solution is released into production.
+  \item \textbf{Lean:} Based on Kanban, teams visualize their work, reduce work in progress (WIP) to streamline their workflow, and pull work one item at a time.
+  \item \textbf{Continuous Delivery -- Lean:} Teams release their work into production whenever possible, typically several times a day.
+  \item \textbf{Exploratory:} Teams explore a business idea by developing one or more Minimal Viable Products (MVPs), to determine what potential customers actually want.
+  \item \textbf{Program:} A program is effectively a large team that is organized into a team of teams.
+\end{itemize}
+
+\subsection{Six Lifecycles}
+\begin{center}
+\dadSixLifecycles
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Agile Lifecycle}
+\begin{center}
+\dadAgileLifecycle
+\end{center}
+\src{Ambler \& Lines 2020 --- Copyright 2014--2019 Disciplined Agile Inc.}
+
+\subsection{Continuous Delivery -- Agile Lifecycle}
+\begin{center}
+\dadCDAgileLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Lean Lifecycle}
+\begin{center}
+\dadLeanLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Continuous Delivery -- Lean Lifecycle}
+\begin{center}
+\dadCDLeanLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Exploratory (Lean Startup) Lifecycle}
+\begin{center}
+\dadExploratoryLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Program Lifecycle}
+\begin{center}
+\dadProgramLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD: Choosing Your WoW (Way of Working)}
+\begin{center}
+\dadChooseWoW
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD: Evolving Lifecycles}
+\begin{center}
+\dadEvolvingLifecycles
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD: Roles}
+\begin{center}
+\dadRolesOverview
+\end{center}
+\src{Ambler \& Lines 2012}
+\begin{itemize}
+  \item \textbf{Primary roles:} Stakeholder, plus the \emph{team roles} Team Lead, Product Owner, Team Member, Architecture Owner.
+  \item \textbf{Secondary roles:} Specialist, Independent Tester, Domain Expert, Technical Expert, Integrator.
+\end{itemize}
+
+\section{DAD: Teams}
+\begin{itemize}
+  \item DAD teams are typically small-to-medium sized.
+  \begin{itemize}
+    \item DAD considers teams of \textbf{15 people or fewer} to be \textbf{small}, and teams \textbf{between 10 and 30 people} to be \textbf{medium-sized}.
+  \end{itemize}
+  \item For the Program lifecycle, there can be a \textbf{Team of Teams}:
+  \begin{itemize}
+    \item Medium-sized (10 to 50 people)
+    \item Large (30+ people)
+  \end{itemize}
+  \item DAD's advice is to reduce the project risk by keeping the teams as small and as geographically close as possible.
+\end{itemize}
+
+\subsection{Structure of Small Teams}
+\begin{center}
+\dadSmallTeam
+\end{center}
+\src{Ambler \& Lines 2020 --- \textcopyright Project Management Institute}
+
+\subsection{Structure of Medium-Sized Teams}
+\begin{center}
+\dadMediumTeam{DAD Team}{0}
+\end{center}
+\src{Ambler \& Lines 2020 --- \textcopyright Project Management Institute}
+
+\subsection{Structure of Medium-Sized Team of Teams}
+\begin{center}
+\dadMediumTeam{DAD Subteam}{1}
+\end{center}
+\src{Ambler \& Lines 2020 --- \textcopyright Project Management Institute}
+
+\subsection{Structure of Large Team of Teams}
+\begin{center}
+\dadLargeTeam
+\end{center}
+\src{Ambler \& Lines 2020 --- \textcopyright Project Management Institute}
+\begin{itemize}
+  \item A \textbf{Leadership Team} (Program Manager/Coordinator; Product Coordination, Product Ownership and Architecture Ownership groups) sits above the DAD Subteams.
+  \item Each subteam's Team Lead, Product Owner and Architecture Owner are members of the corresponding leadership group (Product Coordination, Product Ownership, Architecture Ownership).
+\end{itemize}
+
+\subsection{References (Lecture 2)}
+\begin{itemize}
+  \item Ambler, S.W., Lines, M., \emph{Disciplined Agile Delivery}, IBM Press, 2012.
+  \item Ambler, S.W., Lines, M., \emph{Choose your WoW: A Disciplined Agile Delivery Handbook for Optimizing Your Way of Working}, Project Management Institute, 2020.
+\end{itemize}
+% =====================================================================
+\part{DAD: Process (Lecture 3)}
+% =====================================================================
+
+\section{DAD Lifecycles: Agile}
+\begin{itemize}
+  \item Based upon the Scrum lifecycle with proven governance concepts adopted from the Unified Process (UP) to make it enterprise-ready.
+  \item \textbf{Inception:} Produces an agreed-to vision regarding the expected outcomes for the team and how we're going to achieve them.
+  \item \textbf{Construction:} Organized into short iterations of typically two weeks or less, in which the delivery team produces a potentially consumable solution (MMR).
+  \begin{itemize}
+    \item Work items are prioritized by the Product Owner, primarily by business value.
+    \item In each iteration, the team pulls a small batch of work off of the work item list.
+    \item Periodical ceremonies: Detailed planning at the beginning of each iteration; demo at the end, and retrospective to evolve our WoW; daily coordination meeting.
+  \end{itemize}
+  \item \textbf{Transition:} Ensures that the solution is ready to be deployed and if so then deploys it.
+  \item \textbf{Explicit milestones:} This lifecycle supports a full range of straightforward, risk-based milestones:
+  \begin{itemize}
+    \item Stakeholder Vision.
+    \item Proven Architecture.
+    \item Continued Viability.
+    \item Sufficient Functionality.
+    \item Production Ready.
+    \item Delighted Stakeholders.
+  \end{itemize}
+  \item \textbf{Enterprise guidance and roadmaps:} Important flows come from outside of the delivery lifecycle (from the overall DevOps strategy).
+  \item \textbf{Operations and support:} When working on the new release of an existing solution, change requests are received from existing users.
+\end{itemize}
+\begin{center}
+\dadAgileLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD Lifecycles: Continuous Delivery -- Agile}
+\begin{itemize}
+  \item Teams typically evolve to this lifecycle from the Agile lifecycle, often adopting iteration lengths of one week or less.
+  \item \textbf{Key difference with Agile lifecycle:} New functionality is released at the end of each iteration rather than after several iterations.
+  \item \textbf{Automation and technical practices are key.}
+  \begin{itemize}
+    \item Teams require a mature set of technical practices around automated regression testing, continuous integration (CI), and continuous deployment (CD).
+  \end{itemize}
+  \item \textbf{Inception has already occurred.}
+  \begin{itemize}
+    \item If significant change occurs, such as a major shift in business/technical direction, Inception will be repeated to reorient the team; so this is an \emph{activity}, not a phase.
+  \end{itemize}
+  \item \textbf{Transition has become an activity.}
+  \begin{itemize}
+    \item Through automation of testing and deployment, it has evolved from a multi-day or multi-week effort to a fully automated activity that takes minutes or hours.
+  \end{itemize}
+\end{itemize}
+\begin{center}
+\dadCDAgileLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD Lifecycles: Lean}
+\begin{itemize}
+  \item Promotes lean principles such as: minimizing work in progress, maximizing flow, a continuous stream of work instead of iterations, reducing bottlenecks.
+  \item Often adopted by teams who are new to agile/lean who face rapidly changing Stakeholder needs, especially by
+  \begin{itemize}
+    \item teams evolving (sustaining) an existing legacy solution;
+    \item traditional teams that don't want to take on the risk of the cultural and process disruption usually caused by agile adoption (at least not right away).
+  \end{itemize}
+  \item \textbf{Teams address work items one at a time.}
+  \begin{itemize}
+    \item A major difference with the Agile lifecycle is the lack of iterations. New work is pulled from the work item pool one at a time (not in small batches).
+  \end{itemize}
+  \item \textbf{Work items are maintained as a small options pool.}
+  \item \textbf{Prioritization is performed on a JIT basis}, with the team choosing the most important work item at the time when they start working on it.
+  \item Work items are prioritized and organized into categories:
+  \begin{itemize}
+    \item prioritized by value (and hopefully risk);
+    \item fixed delivery date;
+    \item to be expedited (often a severity 1 production problem or request from an important Stakeholder);
+    \item intangible (such as refactoring or training).
+  \end{itemize}
+  \item \textbf{Practices are performed when needed, as needed.}
+  \begin{itemize}
+    \item Planning, holding demos, replenishing the work item pool, holding coordination meetings, making go-forward decisions, and others are performed on a JIT basis.
+  \end{itemize}
+  \item \textbf{Teams actively manage their workflow} (in the pipeline).
+  \begin{itemize}
+    \item Lean teams use a Kanban board for this; each column represents a state such as To Do, Being Explored, Being Built, Being Tested, and Done.
+    \item Work is depicted in the form of tickets (stickies on the whiteboard), with a ticket being a work item from the options pool or a task of a work item.
+    \item Each column has a work in progress (WIP) limit that puts an upper limit on the number of tickets that may be in that state.
+    \item As the team performs their work they pull the corresponding tickets through the process on their Kanban board so as to coordinate their work.
+    \item The team strives to minimize \textbf{Lead Time} (average time from start to finish).
+  \end{itemize}
+  \item There is still an Inception phase and a Transition phase as well as risk-based milestones to support consistent governance.
+\end{itemize}
+\begin{center}
+\dadLeanLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{Lean Practices: Kanban}
+\begin{itemize}
+  \item In the Kanban Method:
+  \begin{itemize}
+    \item The use of iterations, roles, and effort estimates is deemphasized.
+    \item \textbf{Lead Time} (cycle time) is used instead of velocity:
+    \begin{itemize}
+      \item Lead Time is the average time elapsed between the definition of a user story and that story being used by actual users under normal conditions.
+    \end{itemize}
+    \item The task board is replaced with a ``Kanban board''; unlike a task board, the kanban board is not ``reset'' at the beginning of each iteration.
+  \end{itemize}
+  \item In the Kanban board, which is the most important element of Kanban:
+  \begin{itemize}
+    \item Columns represent the different processing states of a ``unit of value'', which is generally (but not necessarily) equated with a user story.
+    \item Each column typically has a limit on the WIP (Work In Process/Progress).
+    \begin{itemize}
+      \item If a given state, for instance ``in manual testing'', has a WIP limit of 2, then the team may not start testing a third user story.
+    \end{itemize}
+    \item If a state is blocking the flow, the priority is to clear current work-in-process; team members will \textbf{swarm} to help clear the blockage.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Kanban: Process}
+\begin{enumerate}
+  \item \textbf{Visualize the workflow:}
+  \begin{enumerate}
+    \item Split the work into pieces, write each item on a card and put on the wall.
+    \item Use named columns to illustrate where each item is in the workflow.
+  \end{enumerate}
+  \item \textbf{Limit WIP} -- assign explicit limits to how many items may be in progress at each workflow state.
+  \item \textbf{Measure the lead time}, and optimize the process to make lead time as small and predictable as possible.
+\end{enumerate}
+\src{Kniberg et al. 2009}
+
+\subsection{Kanban: Pitfalls and Benefits}
+\begin{itemize}
+  \item \textbf{Pitfalls}
+  \begin{itemize}
+    \item It is not advisable that the Kanban board should serve as a pretext to reintroduce a ``waterfall''-like, linear sequence of activities.
+    \item Teams should be wary of Kanban boards not accompanied by WIP limits.
+  \end{itemize}
+  \item \textbf{Benefits}
+  \begin{itemize}
+    \item In some contexts, measuring lead time rather than velocity, and dispensing with iterations, may be the more appropriate choice.
+    \begin{itemize}
+      \item for instance, when there is little concern with achieving a specific release date, or when the team's work is by nature continuous and ongoing, such as enhancement or maintenance.
+    \end{itemize}
+  \end{itemize}
+\end{itemize}
+
+\subsection{Kanban Board: Typical Example}
+\textbf{``Kanban kick-start example''} (Henrik Kniberg, version 1.3, 2009-11-18, \url{www.crisp.se/kanban/example}).
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|c|X|X|X|c|}
+  \hline
+  \textbf{Next} (2) & \textbf{Analysis} (3) & \textbf{Development} (3) & \textbf{Acceptance} (2) & \textbf{Prod} \\
+   & Doing $\mid$ Done & Doing $\mid$ Done & Doing $\mid$ Done & \\ \hline
+  $\Rightarrow$ & \textbf{Definition of Done:} \newline $\bullet$ Goal is clear \newline $\bullet$ First tasks defined \newline $\bullet$ Story split (if necessary)
+  & \textbf{Definition of Done:} \newline $\bullet$ Code clean \& checked in on trunk \newline $\bullet$ Integrated \& regression tested \newline $\bullet$ Running on UAT environment
+  & \textbf{Definition of Done:} \newline $\bullet$ Customer accepted \newline $\bullet$ Ready for production & $\Rightarrow$ \\ \hline
+\end{tabularx}
+\end{center}
+(Numbers under the column names are WIP limits.)
+\begin{itemize}
+  \item \textbf{Feature / story card:} date when added to board (e.g., 2009-08-20); hard deadline if applicable (e.g., 2009-09-30); (description); \textcolor{carminered}{$\bigstar$} = priority, \textcolor{carminered}{$\bigstar\bigstar$} = panic; an avatar shows who is analyzing / testing right now.
+  \item \textbf{Task / defect:} yellow sticky = task, orange sticky = defect; green marker = completed; pink ``Why'' marker = blocked; avatar = who is doing this right now.
+  \item \textbf{What to pull first:}
+  \begin{enumerate}
+    \item \textbf{Panic} features \textcolor{carminered}{$\bigstar\bigstar$} (should be swarmed and kept moving. Interrupt other work and break WIP limits as necessary)
+    \item \textbf{Priority} features \textcolor{carminered}{$\bigstar$}
+    \item Hard \textbf{deadline} features (only if deadline is at risk)
+    \item \textbf{Oldest} features
+  \end{enumerate}
+\end{itemize}
+
+\subsection{Kanban Process Enactment: Example}
+A worked example from Kniberg et al.\ (2009). WIP limits: Selected = 2, Develop = 2, Deploy = 1. Actors: the \textcolor{carminered}{Product Owner} (by the backlog), the \textcolor{capri}{development team} (Develop) and the \textcolor{softgreen}{operations team} (Deploy).
+
+\subsubsection*{Example (1)}
+\begin{center}\kboard{A,B,G,C,F,D,H,I}{}{}{}{}{}{2}{2}{0}\end{center}
+Initial state: everything is in the Backlog.
+\begin{center}\kboard{G,C,F,D,H,I}{A,B}{}{}{}{}{2}{2}{0}\end{center}
+\textcolor{carminered}{PO:} ``A \& B are the 2 most important things right now!'' (A and B pulled into Selected.)
+
+\subsubsection*{Example (2)}
+\begin{center}\kboard{G,F,H,I}{C,D}{A,B}{}{}{}{2}{2}{0}\end{center}
+\textcolor{capri}{Devs:} ``We'll do A'' -- ``And we'll do B.'' \quad \textcolor{carminered}{PO:} ``Great! Next is C \& D!''
+\begin{center}\kboard{G,F,H,I,J,K,L}{C,D}{B}{A}{}{}{2}{2}{0}\end{center}
+\textcolor{capri}{Dev:} ``A is done!'' \quad \textcolor{carminered}{PO:} ``Hmmm... might need J+K+L as well.'' \quad \textcolor{softgreen}{Ops:} ``Ah, something to deploy!''
+
+\subsubsection*{Example (3)}
+\begin{center}\kboard{G,F,H,I,K,J,L}{D}{C,B}{}{A}{}{2}{2}{0}\end{center}
+\textcolor{capri}{Dev:} ``Developing C!'' \quad \textcolor{softgreen}{Ops:} ``Deploying A!''
+\begin{center}\kboard{G,F,H,I,K,J,L}{D}{C}{B}{A}{}{2}{2}{1}\end{center}
+\textcolor{capri}{Dev:} ``B is done!'' \quad \textcolor{softgreen}{Ops:} ``Crap! A doesn't build!'' (A is blocked in Deploy.)
+
+\subsubsection*{Example (4)}
+\begin{center}\kboard{G,F,H,I,K,J,L}{D}{C}{B}{A}{}{2}{\textcolor{carminered}{(2)}}{1}\end{center}
+\textcolor{capri}{Dev:} ``We'll do D! No, wait.... that would break the Kanban limit of 2!'' (Develop already holds C and B.)
+\begin{center}\kboard{G,F,H,I,J,L}{K,D}{C}{B}{A}{}{2}{2}{1}\end{center}
+\textcolor{carminered}{PO:} ``K is pretty urgent. I'll schedule it next.'' \quad \textcolor{capri}{Dev (swarming to Deploy):} ``How can we help?'' \quad \textcolor{softgreen}{Ops:} ``Get coffee. Then tell us what this \#\%\&@ stack trace means.''
+
+\subsubsection*{Example (5)}
+\begin{center}\kboard{G,F,H,I,J,L}{K,D}{}{C,B}{A}{}{2}{2}{1}\end{center}
+\textcolor{capri}{Dev:} ``C is done!'' \quad \textcolor{carminered}{PO:} ``Great, hope you start K soon!'' \quad \textcolor{capri}{Dev:} ``Sure, as soon as we sort out the problem with A.''
+\begin{center}\kboard{G,F,H,I,J,L}{K,D}{}{C,B}{A}{}{\textcolor{carminered}{(2)}}{2}{1}\end{center}
+\textcolor{carminered}{PO:} ``I want F \& G as well. But the Kanban limit stops me. Hmmm....'' \quad \textcolor{capri}{Dev:} ``How can we help?'' \quad \textcolor{softgreen}{Ops:} ``We don't need any more hands right now. But this is a recurring problem, so write a test for it to avoid the problem in the future!''
+
+\subsubsection*{Example (6)}
+\begin{center}\kboard{G,F,H,I,J,L}{K,D}{}{C,B}{A}{}{2}{2}{1}\end{center}
+\textcolor{carminered}{Manager:} ``Is there anything I can do to help? I'm no techie but...'' \quad \textcolor{softgreen}{Ops:} ``Sure! Get more coffee and protect us from disruptions.''
+\begin{center}\kboard{H,M,J,L,R}{I}{G,F}{D}{K}{A,B,C}{2}{3}{0}\end{center}
+\emph{A few days later...} (the Develop limit has been raised to 3.) \quad \textcolor{carminered}{PO:} ``M or H. Definitely M! No, H! Hmmmmm. No wait, M! M or H or M or H?!? Aaaaarrrgh'' \quad \textcolor{capri}{Dev:} ``Don't you miss the old days? All-night integration hell? Big-bang releases?'' \quad \textcolor{softgreen}{Ops:} ``LOL''
+\src{Kniberg et al. 2009}
+
+\section{DAD Lifecycles: Continuous Delivery -- Lean}
+\begin{itemize}
+  \item Teams typically evolve into this lifecycle from either the Lean lifecycle or the Continuous Delivery: Agile lifecycle.
+  \item \textbf{Delivery of new functionality is truly continuous.}
+  \begin{itemize}
+    \item Changes to production are delivered several times a day, but the functionality may not be turned on until needed (a DevOps strategy called \textbf{Feature Toggles}).
+  \end{itemize}
+  \item \textbf{Automation and technical practices are key.} This is similar to the Continuous Delivery: Agile lifecycle.
+  \item \textbf{Inception and Transition have disappeared} from the diagram, for the same reasons they disappeared for Continuous Delivery: Agile.
+  \item \textbf{Explicit milestones and incoming workflows} similar to the Continuous Delivery: Agile lifecycle.
+\end{itemize}
+\begin{center}
+\dadCDLeanLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD Lifecycles: Exploratory (Lean Startup)}
+\begin{itemize}
+  \item Based on the Lean Startup principles advocated by Eric Ries.
+  \item The philosophy of Lean Startup is to minimize up-front investments in developing new offerings in the marketplace in favor of small experiments.
+  \begin{itemize}
+    \item The idea is to run some experiments with potential customers to identify what they want based on actual usage.
+  \end{itemize}
+  \item This is a simplified scientific method:
+  \begin{itemize}
+    \item we come up with a hypothesis of what our customers want;
+    \item we develop one or more Minimal Viable Products (MVPs) which are deployed to a subset of potential customers;
+    \item we observe and measure how the customers work with the MVP(s);
+    \item based on the data we collect, we decide how we will go forward:
+    \begin{itemize}
+      \item \textbf{Pivot} and rethink our hypothesis;
+      \item \textbf{Rework} MVPs to run new experiments based on our understanding of customer needs;
+      \item \textbf{Discard} one or more ideas;
+      \item \textbf{Move forward} with one or more ideas and ``productize'' them.
+    \end{itemize}
+  \end{itemize}
+  \item \textbf{MVPs are prototypes (at best).}
+  \begin{itemize}
+    \item The MVPs we create are built hastily, often ``smoke and mirrors'' or prototype-quality code, whose sole purpose is to test out a hypothesis.
+    \item Delivering them as products is not a wise choice.
+  \end{itemize}
+  \item \textbf{Run several experiments in parallel.}
+  \begin{itemize}
+    \item Ideally this lifecycle entails running several experiments in parallel to explore our hypothesis.
+    \item This is an improvement over Lean Startup which focuses on a single experiment at a time:
+    \begin{itemize}
+      \item it is easier to run a single experiment at a time, but it takes longer to get to a good idea and runs the risk of identifying a strategy before other options have been considered.
+    \end{itemize}
+  \end{itemize}
+  \item \textbf{Failed experiments are still successes} as they actually reduce your risk of product failure.
+  \item \textbf{Follow another lifecycle to build the real product.}
+\end{itemize}
+\begin{center}
+\dadExploratoryLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD Lifecycles: Program}
+\begin{itemize}
+  \item \textbf{Describes how to organize a team of teams.}
+  \begin{itemize}
+    \item Large agile teams are rare in practice, but they do happen. This is exactly the situation that scaling frameworks such as SAFe, LeSS, and Nexus address.
+  \end{itemize}
+  \item \textbf{Includes an explicit Inception phase} for the large team to get organized.
+  \item \textbf{Subteams/squads choose and then evolve their WoW.}
+  \begin{itemize}
+    \item Subteams, sometimes referred to as squads, should be allowed to choose their own lifecycles as well as their own practices.
+    \item We may choose to impose some constraints on the teams, such as following common guidance and common strategies.
+    \item We will need to come to an agreement around how we'll proceed with cross-team system integration and cross-team testing (if needed).
+  \end{itemize}
+  \item \textbf{Subteams can be feature teams or component teams.}
+  \begin{itemize}
+    \item A \textbf{feature team} works vertical slices of functionality, implementing a story or addressing a change request from the UI all the way through to the database.
+    \item A \textbf{component team} works on a specific aspect of a system, such as security functionality, transaction processing, or logging.
+  \end{itemize}
+  \item \textbf{Coordination occurs at three levels:} Coordinating the work to be done, coordinating technical/architectural issues, and coordinating people issues.
+  \begin{itemize}
+    \item This coordination is respectively performed by three leadership subteams, comprising the Product Owners, the Architecture Owners, and the Team Leads.
+    \item The team may need to get together occasionally to plan out the next block of work -- this is done when and if it makes sense.
+  \end{itemize}
+  \item \textbf{System integration and testing occurs in parallel.}
+  \begin{itemize}
+    \item A separate team performs overall system integration and cross-team testing.
+    \item Ideally this work should be minimal and ideally entirely automated in time.
+    \item We often need a separate team at first, often due to lack of automation, but we should automate as much of the work as possible and push the rest into the subteams.
+  \end{itemize}
+  \item \textbf{Subteams are as whole as they can be.}
+  \begin{itemize}
+    \item The majority of the testing effort should occur within the subteams along with continuous integration (CI) and continuous deployment (CD).
+  \end{itemize}
+  \item \textbf{We can deploy any time we want.}
+  \begin{itemize}
+    \item We prefer a CD approach, but teams new to agile programs may start by releasing quarterly and then improve the release cadence over time.
+    \item Teams who are new to this will likely need a Transition phase, some people call these ``hardening sprints'' or ``deployment sprints'' the first few times.
+  \end{itemize}
+  \item \textbf{Scaling is hard.}
+  \begin{itemize}
+    \item Some problems require a large team, but to succeed you need to know what you're doing: if you're struggling with small-team agile then you're not ready for large-team agile.
+    \item Team size is only one of \textbf{seven scaling factors} that we may need to contend with, the others being geographic distribution, domain complexity, technical complexity, organizational distribution, skill availability, and regulatory compliance.
+  \end{itemize}
+\end{itemize}
+\begin{center}
+\dadProgramLifecycle
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Program -- Scaling Factors}
+Each axis runs from the simplest situation (centre) to the most demanding (outside).
+\begin{center}
+\resizebox{0.95\textwidth}{!}{\dadScalingFactors}
+\end{center}
+\src{\textcopyright Project Management Institute}
+
+\section{DAD: Choosing Your WoW (Way of Working)}
+\begin{center}
+\dadChooseWoW
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{WoW: Selection Factors for Choosing a Lifecycle}
+\begin{itemize}
+  \item \textbf{Team skills:} Continuous Delivery (CD) lifecycles require skill and discipline.
+  \item \textbf{Team and organization culture:} CD and Agile require flexibility within the team and within the organization; Lean can deal with rigid organizations.
+  \item \textbf{The nature of the problem:} CD lifecycles work well for building and releasing in very small increments; other DAD lifecycles work well in small increments.
+  \item \textbf{Business constraints:} The key issue here is Stakeholder availability and willingness, although financial/funding flexibility is also critical.
+  \begin{itemize}
+    \item The Exploratory lifecycle requires a flexible, customer-oriented and experimental mindset on the part of Stakeholders.
+    \item Agile, because it tends to release functionality in terms of complete features, also requires flexibility in the way that we interact with Stakeholders.
+    \item CD lifecycles require less Stakeholder flexibility due to being able to release functionality that is turned off, thereby providing greater control over when something is released (by simply toggling it on).
+  \end{itemize}
+\end{itemize}
+\begin{center}
+\resizebox{\textwidth}{!}{\dadSelectionFactors}
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\section{DAD: Evolving Lifecycles}
+\subsection{Evolving Lifecycles (1)}
+\begin{center}
+\dadEvolvingLifecycles
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Evolving Lifecycles (2): Typical Improvement Paths}
+\begin{center}
+\dadEvolvingPaths
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{References (Lecture 3)}
+\begin{itemize}
+  \item Ambler, S.W., Lines, M., \emph{Disciplined Agile Delivery}, IBM Press, 2012.
+  \item Ambler, S.W., Lines, M., \emph{Choose your WoW: A Disciplined Agile Delivery Handbook for Optimizing Your Way of Working}, Project Management Institute, 2020.
+  \item Kniberg, H., Skarin, M., \emph{Kanban and Scrum: Making the Most of Both}, InfoQ, 2009.
+\end{itemize}
+% =====================================================================
+\part{DAD: Roles (Lecture 4)}
+% =====================================================================
+
+\section{DAD Team Members: Rights and Responsibilities}
+
+\subsection{Rights}
+Our rights as a team member:
+\begin{itemize}
+  \item Be treated with respect.
+  \item Work in a ``safe environment''.
+  \item Produce and receive quality work based upon agreed standards.
+  \item Choose and evolve our way of working (WoW).
+  \item Self-organize and plan our work, signing up for tasks to work on.
+  \item Own the estimation process -- the people who do the work are the ones who estimate the work.
+  \item Determine how the team will work together -- the people who do the work are the ones who plan the work.
+  \item Be provided good-faith information and decisions in a timely manner.
+\end{itemize}
+
+\subsection{Responsibilities}
+\begin{itemize}
+  \item With great rights come great responsibilities.
+  \item Team members have the responsibility to:
+  \begin{itemize}
+    \item Optimize their WoW.
+    \item Be willing to collaborate extensively within your team.
+    \item Share all information including ``work in progress''.
+    \item Coach others in your skills and experience.
+    \item Expand your knowledge and skills outside your specialty.
+    \item Validate your work as early as possible, working with others to do so.
+    \item Attend coordination meetings in person or through other means if not collocated.
+    \item Proactively look for ways to improve team performance.
+    \item Avoid accepting work outside the current iteration without consent from the team.
+    \item Make all work visible at all times, typically via a taskboard, so that current team work and capacity is transparent.
+  \end{itemize}
+\end{itemize}
+
+\section{DAD: Roles}
+\begin{center}
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw (0,0) ellipse (4.2cm and 2.6cm);
+  \draw[dashed] (-1.1,0.2) ellipse (2.5cm and 2.2cm);
+  \foreach \x/\y/\n in {-2.1/1.0/Team\\Lead, -0.1/1.0/Product\\Owner, -2.1/-0.8/Team\\Member, -0.1/-0.8/Architecture\\Owner} {
+    \fill[white] (\x,\y+0.55) circle (0.13); \fill[white] (\x-0.15,\y+0.05) rectangle (\x+0.15,\y+0.38);
+    \node[r] at (\x,\y-0.25) {\n};
+  }
+  \fill[white] (2.6,0.75) circle (0.13); \fill[white] (2.45,0.25) rectangle (2.75,0.58);
+  \node[r] at (2.6,0) {Stakeholder};
+  \node[font=\scriptsize] at (-1.1,-1.75) {Team Roles};
+  \node[font=\scriptsize] at (0,-2.35) {Primary Roles};
+  \begin{scope}[yshift=-4.4cm]
+    \draw (0,0) ellipse (4.4cm and 1.4cm);
+    \foreach \x/\n in {-3.0/Specialist, -1.5/Independent\\Tester, 0/Domain\\Expert, 1.5/Technical\\Expert, 3.0/Integrator} {
+      \fill[white] (\x,0.75) circle (0.13); \fill[white] (\x-0.15,0.25) rectangle (\x+0.15,0.58);
+      \node[r] at (\x,-0.15) {\n};
+    }
+    \node[font=\scriptsize] at (0,-1.0) {Supporting Roles};
+  \end{scope}
+\end{tikzpicture}
+\end{center}
+\src{Ambler \& Lines 2020 --- Copyright 2012--2019 Disciplined Agile, Inc.}
+(Note: in the 2020 version the secondary roles are called \emph{Supporting Roles}.)
+
+\subsection{Stakeholder}
+\begin{itemize}
+  \item A Stakeholder is someone who is materially impacted by the outcome of the solution.
+  \item A Stakeholder could be a:
+  \begin{itemize}
+    \item Direct/Indirect user
+    \item Manager of users
+    \item Senior leader
+    \item The ``gold owner'' who funds the team
+    \item Support staff member
+    \item Auditor
+    \item A program/portfolio manager
+    \item Developer working on another solution that integrates or interacts with ours
+    \item Maintenance professional
+    \item etc.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Product Owner (PO)}
+\begin{itemize}
+  \item \textbf{A go-between:} Represents the needs and desires of the Stakeholders to the delivery team, and represents the work of the team to the Stakeholders.
+  \item Each DAD team, or subteam in the case of large programs, has a \textbf{single PO}.
+  \item As a Stakeholder proxy, the Product Owner:
+  \begin{itemize}
+    \item Is the ``go to'' person for domain information.
+    \item Prioritizes all work for the team, including requirements (perhaps captured as user stories); defects to be fixed; technical debt to be paid down; and more.
+    \item Continually reprioritizes and adjusts scope based on evolving stakeholder needs.
+    \item Is an active participant in modeling and acceptance testing.
+    \item Helps the team gain access to expert Stakeholders.
+    \item Accepts the work of the team as either done or not done.
+    \item Facilitates requirements modeling sessions.
+    \item Educates the team in the business domain.
+    \item Is the gateway to funding.
+  \end{itemize}
+  \item When representing the agile team to the Stakeholders, the PO:
+  \begin{itemize}
+    \item Is the public face of the team to Stakeholders.
+    \item Demos the solution to key Stakeholders, which may include coaching Team Members to run the demo.
+    \item Announces releases.
+    \item Monitors and communicates team status to interested Stakeholders.
+    \item Organizes milestone reviews, which should be kept as simple as possible.
+    \item Educates Stakeholders in the delivery team's WoW.
+    \item Negotiates priorities, scope, funding, and schedule.
+  \end{itemize}
+  \item It is important to note that PO tends to be a \textbf{full-time job}, and may even require help at scale in complex domains.
+  \begin{itemize}
+    \item A common mistake seen in organizations new to agile is that they try to staff this role with someone on a part-time basis.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection{The Difficult Life of a Product Owner}
+\begin{center}
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw[capri, line width=1pt] (0,0) rectangle (13,5);
+  \draw[softgreen, line width=1pt] (0.2,0.8) rectangle (5.8,4.8);
+  \node[r] at (1.0,2.4) {Team\\Members};
+  \node[r] at (2.6,3.6) {Architecture\\Owner};
+  \node[r] at (2.6,2.0) {Team\\Lead};
+  \node[r] (po) at (5.0,2.8) {Product\\Owner};
+  \draw[{Stealth}-{Stealth}] (3.5,2.8) -- (4.4,2.8);
+  \draw[{Stealth}-{Stealth}] (5.6,2.8) -- (6.6,2.8);
+  \node[r] at (7.3,3.3) {End\\Users};
+  \node[r] at (8.6,4.2) {External\\System\\Teams};
+  \node[r] at (10.2,4.3) {Audit};
+  \node[r] at (11.9,3.6) {Senior\\Management};
+  \node[r] at (9.9,3.0) {Finance};
+  \node[r] at (8.4,2.5) {Support\\Staff};
+  \node[r] at (7.3,1.6) {Operations\\Staff};
+  \node[r] at (11.6,2.0) {Domain\\Experts};
+  \node[r] at (9.9,1.4) {Architects};
+  \node[font=\small, text=softgreen] at (3.0,1.1) {The view of the delivery team};
+  \node[font=\small, text=capri] at (6.5,0.35) {The actual reality faced by the Product Owner};
+\end{tikzpicture}
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsection{Team Member}
+\begin{itemize}
+  \item Focuses on producing the solution for Stakeholders.
+  \item Categories of skill levels:
+  \begin{itemize}
+    \item \textbf{Specialist:} narrowly focused on a single specialty;
+    \item \textbf{Generalist:} with a broad knowledge; often good at organizing/coordinating others but without the detailed skills required to do the job;
+    \item \textbf{Expert:} with deep knowledge and skills in many specialties;
+    \item \textbf{Generalizing Specialist:} a medium between generalists and specialists.
+  \end{itemize}
+  \item Ideally, Team Members are \textbf{Generalizing Specialists}; i.e., they have
+  \begin{itemize}
+    \item one or more specialties (such as analysis, programming, testing, \dots)
+    \item a general knowledge of the delivery process
+    \item at least a general knowledge of the domain that they're working in
+    \item the willingness to pick up new skills and knowledge from others
+  \end{itemize}
+\end{itemize}
+
+\subsubsection{Team Member: Skill Categories}
+Bar length = depth of skill in each of five skills.
+\begin{center}
+\begin{tikzpicture}[sk/.style={font=\scriptsize, anchor=east}]
+  \newcommand{\skillset}[4]{% x, y, name, list of lengths
+    \node[font=\small\bfseries, align=center] at (#1,#2-1.0) {#3};
+    \foreach \l [count=\i] in {#4} {
+      \node[sk] at (#1+2.0,#2-0.4*\i) {Skill \i};
+      \ifdim \l pt>0pt \draw[fill=capri!40, draw=white] (#1+2.05,#2-0.4*\i-0.13) rectangle ++(\l,0.26);\fi
+    }}
+  \skillset{0}{0}{Specialist}{0.1,0,1.5,0.06,0.06}
+  \skillset{6.5}{0}{Generalist}{0.18,0.22,0.3,0.3,0.1}
+  \skillset{0}{-2.6}{Generalizing\\Specialist}{0.35,0.2,1.5,1.1,0.6}
+  \skillset{6.5}{-2.6}{Expert}{1.5,1.35,1.5,1.15,0.85}
+\end{tikzpicture}
+\end{center}
+\src{Ambler \& Lines 2020}
+
+\subsubsection{Team Member: Additional Responsibilities}
+Team Members have several special responsibilities:
+\begin{itemize}
+  \item \textbf{Self-organize:} They will identify tasks, estimate tasks, ``signup'' for tasks, perform the tasks and track their status towards completion.
+  \item \textbf{Go to the Product Owner (PO) for domain information and decisions:} They do not add new features or guess at the details.
+  \item \textbf{Work closely with the Architecture Owner (AO)} to evolve the architecture.
+  \item \textbf{Follow enterprise conventions}, and leverage and enhance the existing infrastructure.
+  \item \textbf{Lead meetings.}
+\end{itemize}
+
+\subsection{Team Lead}
+\begin{itemize}
+  \item Facilitates or guides the team in performing technical management activities instead of taking on these responsibilities himself/herself.
+  \item Often a part-time effort, particularly on smaller teams.
+  \begin{itemize}
+    \item Often a Team Member or an Architecture Owner is chosen as Team Lead.
+    \item Another alternative is to have someone be the Team Lead on two or three teams.
+  \end{itemize}
+  \item Team Leads are:
+  \begin{itemize}
+    \item \textbf{Servant-leaders} to their teams: attitude is key to their success.
+    \item \textbf{Agile coaches:} help keep the team focused on delivering work items and fulfilling the iteration goals and commitments to the PO.
+  \end{itemize}
+  \item When teams are self-organizing, effective leadership is crucial to your success.
+\end{itemize}
+
+\subsubsection{Team Lead: Responsibilities}
+Leadership responsibilities:
+\begin{itemize}
+  \item Guides the team through choosing and evolving their WoW.
+  \item Facilitates close collaboration across all roles and functions.
+  \item Ensures that the team is fully functional and productive.
+  \item Keeps team focused within the context of their vision and goals.
+  \item Is responsible for removal of team-based impediments and for the escalation of organizational impediments.
+  \item Protects the team from interruptions and external interferences.
+  \item Maintains open honest communication between everyone involved.
+  \item Coaches others in the use and application of agile practices.
+  \item Prompts the team to discuss and resolve issues when they're identified.
+  \item Facilitates decision making, but does not make decisions or mandate internal team activity.
+\end{itemize}
+
+\subsection{Architecture Owner (AO)}
+\begin{itemize}
+  \item The person who guides the team through architecture and design decisions.
+  \begin{itemize}
+    \item Facilitates the identification and evolution of the overall solution design.
+  \end{itemize}
+  \item On small teams, the person in the role of Team Lead will often also be in the role of AO, assuming they have the skills for both roles.
+  \item The Architecture Owner is typically the senior developer on the team.
+  \begin{itemize}
+    \item Just like any other Team Member, is expected to sign-up and deliver work related to tasks.
+    \item Should have a technical background and a solid understanding of the business domain.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection{Architecture Owner: Responsibilities}
+\begin{itemize}
+  \item Guiding the creation and evolution of the architecture of the solution; note that the Architecture Owner is not solely responsible for the architecture.
+  \item Mentoring and coaching other Team Members in architecture practices/issues.
+  \item Understanding and conveying the architectural standards of the organization.
+  \item Working closely with Enterprise Architects to address enterprise management.
+  \item Working closely with POs to explain/justify technical needs and technical costs.
+  \item Understanding existing enterprise assets and ensuring that the team uses them.
+  \item Ensuring that the solution will be easy to support by encouraging good design and refactoring to minimize technical debt.
+  \item Ensuring that the solution is integrated and tested on a regular basis.
+  \item Having the final say in technical decisions; however, tries to avoid dictating the architectural direction in favor of a collaborative, team-based approach.
+  \item Leads the initial architecture envisioning effort at the beginning of a release and supports the initial requirements envisioning effort (particularly as to NFRs).
+\end{itemize}
+
+\subsection{Potential Supporting Roles}
+Teams may need to add some or all of the following roles:
+\begin{itemize}
+  \item \textbf{Domain Expert (SME):} In complex domains, the PO may bring them in for help.
+  \item \textbf{Specialist:} Sometimes, particularly at scale, specialists are required; for example, business analysts may join the team to help explore the requirements.
+  \item \textbf{Technical expert:} To help with technical issues; such as a database admin to help in database design, or a security expert to advise on security issues.
+  \item \textbf{Independent Tester:} Typically needed for scaling situations within complex domains, using complex technology, or addressing regulatory compliance issues.
+  \item \textbf{Integrator:} For a large DAD team of subteams, one or more integrators are brought in to build the solution from the various subsystems produced by the subteams.
+\end{itemize}
+
+\subsection{Leadership Roles: Viewpoints}
+\begin{center}
+\begin{tikzpicture}[r/.style={font=\scriptsize, align=center}]
+  \draw[brightlavender, line width=1pt] (0,0) circle (1.7);
+  \draw[capri, line width=1pt] (2.4,0) circle (1.7);
+  \draw[softgreen, line width=1pt] (1.2,-1.9) circle (1.7);
+  \node[r, text=brightlavender] at (-0.5,0.1) {\textbf{Product}\\\textbf{Owner}};
+  \node[r, text=capri] at (2.9,0.1) {\textbf{Architecture}\\\textbf{Owner}};
+  \node[r, text=softgreen] at (1.2,-2.7) {\textbf{Team}\\\textbf{Lead}};
+  \node[r] at (-2.4,1.6) {Build the right\\product};
+  \node[r] at (4.8,1.6) {Build the product\\right};
+  \node[r] at (3.6,-3.4) {Build the product\\fast};
+  \node[r] (a) at (1.2,3.0) {Great product with\\great quality but it\\takes too long};
+  \draw[arr] (a.south) -- (1.2,0.4);
+  \node[r] (b) at (-2.6,-2.2) {Poor quality\\product delivered\\quickly};
+  \draw[arr] (b.east) -- (0.5,-0.9);
+  \node[r] (c) at (5.2,-1.2) {Wrong product\\delivered to\\stakeholders};
+  \draw[arr] (c.west) -- (2.0,-0.9);
+\end{tikzpicture}
+\end{center}
+\src{Ambler \& Lines 2020}
+\begin{itemize}
+  \item PO alone: build the \emph{right} product; AO alone: build the product \emph{right}; Team Lead alone: build the product \emph{fast}.
+  \item PO + AO without the Team Lead: great product with great quality but it takes too long.
+  \item PO + Team Lead without the AO: poor quality product delivered quickly.
+  \item AO + Team Lead without the PO: wrong product delivered to stakeholders.
+\end{itemize}
+
+\section{Tuckman's Stages of Group Development}
+\begin{itemize}
+  \item First proposed by educational psychologist Bruce Tuckman in 1965.
+  \item Depicts the different stages of development of a team as it matures.
+  \item Initially consisted of four stages: \textbf{Forming}, \textbf{Storming}, \textbf{Norming} and \textbf{Performing}.
+  \item A fifth stage, \textbf{Adjourning} (or Mourning), was added in 1977 by Tuckman and Jensen.
+  \item As the team matures and moves from stage to stage, leadership style should be changed as shown below:
+  \[\text{Directing} \Rightarrow \text{Normalizing} \Rightarrow \text{Encouraging} \Rightarrow \text{Delegating} \Rightarrow \text{Acknowledging}\]
+\end{itemize}
+
+\subsection{Tuckman's Model}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|>{\color{softgreen}\bfseries}l|X|}
+  \hline
+  Forming & Team acquaints and establishes ground rules. Formalities are preserved and members are treated as strangers. \\ \hline
+  \color{capri}Storming & Members start to communicate their feelings but still view themselves as individuals rather than part of the team. They resist control by group leaders and show hostility. \\ \hline
+  \color{brightlavender}Norming & People feel part of the team and realize that they can achieve work if they accept other viewpoints. \\ \hline
+  \color{capri}Performing & The team works in an open and trusting atmosphere where flexibility is the key and hierarchy is of little importance. \\ \hline
+  \color{carminered}Adjourning & The team conducts an assessment of the year and implements a plan for transitioning roles and recognizing members' contributions. \\ \hline
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[arr] (0,0) -- (10.5,0) node[midway, below=4mm, font=\small] {Team effectiveness};
+  \draw[arr] (0,0) -- (0,5) node[midway, left=4mm, rotate=90, anchor=south, font=\small] {Performance impact};
+  \foreach \x/\n in {1.25/Forming, 3.75/Storming, 6.25/Norming, 8.75/Performing} \node[font=\small\bfseries] at (\x,4.6) {\n};
+  \foreach \x in {2.5,5,7.5,10} \draw[white!40] (\x,0) -- (\x,4.8);
+  \draw[capri, line width=1.2pt] (0.1,2.0) .. controls (1.2,3.0) and (2.4,1.0) .. (3.6,0.6) .. controls (4.6,0.3) and (5.6,1.6) .. (6.6,2.8) .. controls (7.4,3.8) and (8.0,4.1) .. (8.8,4.2) -- (10.4,4.2);
+  \draw[dashed] (8.8,4.2) -- (10.4,4.2);
+  \node[font=\scriptsize] at (1.0,2.8) {Working group};
+  \node[font=\scriptsize] at (3.4,0.9) {Pseudo team};
+  \node[font=\scriptsize] at (4.8,2.1) {Potential team};
+  \node[font=\scriptsize] at (7.3,3.4) {Real team};
+  \node[font=\scriptsize] at (9.3,4.45) {High performing team};
+  \node[font=\scriptsize\bfseries] at (8.9,2.6) {Adjourning};
+\end{tikzpicture}
+\end{center}
+
+\subsection{References (Lecture 4)}
+\begin{itemize}
+  \item Ambler, S.W., Lines, M., \emph{Disciplined Agile Delivery}, IBM Press, 2012.
+  \item Ambler, S.W., Lines, M., \emph{Choose your WoW: A Disciplined Agile Delivery Handbook for Optimizing Your Way of Working}, Project Management Institute, 2020.
+\end{itemize}
+
+% =====================================================================
+\part{Agile Practices: Team Management (Lecture 5)}
+% =====================================================================
+
+\section{Map of Agile Practices}
+The Agile Alliance ``subway map'': the coloured lines represent practices from the various Agile approaches or areas of concern; a practice at an interchange belongs to several lines.
+\begin{center}
+\resizebox{\textwidth}{!}{\agileSubwayMap}
+\end{center}
+The same map as a list, line by line:
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|l|X|}
+  \hline
+  \textbf{Line} & \textbf{Practices (stations)} \\ \hline
+  \color{capri}Extreme Programming & Sustainable Pace, Pair Programming, Sign up, Daily Meeting, Iterations, Velocity, Frequent Releases, User Stories, Collective Ownership, Continuous Integration, Simple Design, Refactoring, TDD \\ \hline
+  \color{softorange}Teams & Scrum of Scrums, Niko-Niko, Project Charters, Team Room, Heartbeat Retrospective, Facilitation, Team, Sustainable Pace, Pair Programming \\ \hline
+  \color{nudelavender}Lean & Lead Time, Kanban Board \\ \hline
+  \color{carminered}Scrum & Definition of Done, Definition of Ready, Point Estimates, Relative Estimation, Planning Poker, Backlog, Task Board, Burndown Chart, Three Questions, Daily Meeting, Iterations, Iterative Development \\ \hline
+  \color{softorange}Product Management & Backlog Refinement, Personas, Story Mapping, Story Splitting, User Stories, 3 C's, INVEST, Incremental Development \\ \hline
+  \color{capri}DevOps & Continuous Deployment, Continuous Integration, Version Control \\ \hline
+  \color{brightlavender}Design & Ubiquitous Language, Simple Design, Refactoring, Rule of Simplicity, Quick Design Session, CRC Cards \\ \hline
+  \color{softgreen}Testing & Role Feature, Given When Then, BDD, ATDD, Acceptance Tests, Mock Objects, TDD, Unit Tests, Exploratory Testing, Usability Testing \\ \hline
+  Fundamentals & Team, Iterative Development, Incremental Development, Version Control \\ \hline
+\end{tabularx}
+\end{center}
+\src{Agile Alliance 2025}
+
+\section{Team Practices}
+
+\subsection{Scrum of Scrums (SoS)}
+\begin{itemize}
+  \item A universal practice for coordinating work among several teams.
+  \begin{itemize}
+    \item Each of the teams independently conducts its own daily scrum.
+    \item Each team also designates one person to attend a scrum of scrums meeting.
+    \item The scrum of scrums meetings can be scaled up in a recursive manner.
+  \end{itemize}
+\end{itemize}
+\begin{center}
+\begin{tikzpicture}[p/.style={circle, draw=capri, minimum size=2.2mm, inner sep=0pt}, d/.style={p, fill=capri}]
+  \node[font=\small, anchor=west] at (-1,4.2) {Scrum of Scrum of Scrums};
+  \node[font=\small, anchor=west] at (-1,2.7) {Scrum of Scrums};
+  \node[font=\small, anchor=west] at (-1,0.8) {Daily Scrum};
+  \foreach \x in {7.4,7.8,8.2} \node[d] at (\x,4.2) {};
+  \draw[white!60] (4.2,3.7) -- (11.4,3.7);
+  \foreach \g/\n in {5/4, 8/3, 11/4} {
+    \foreach \k in {1,...,\n} \node[d] at ({\g-0.5+0.32*\k},2.7) {};
+    \draw[white!60] (\g-1.3,2.2) -- (\g-1.3,2.3) -- (\g+1.3,2.3) -- (\g+1.3,2.2);
+  }
+  \foreach \cx in {4.3,5.7,7.3,8.7,10.3,11.7} \foreach \cy in {1.4,0.2} {
+    \foreach \a in {0,60,...,300} \node[p] at ($(\cx,\cy)+(\a:0.3)$) {};
+    \node[d] at (\cx,\cy) {};
+  }
+\end{tikzpicture}
+\end{center}
+\src{Cohn 2010}
+
+\subsubsection{Scrum of Scrums: Details}
+\begin{itemize}
+  \item Teams may send both a development team member and their Scrum Master.
+  \item The SoS is not held every day, but instead a few times a week as needed.
+  \item Participants at the SoS answer similar questions to the ones answered at the daily scrum, but at an inter-team level.
+  \item The SoS has a problem-solving significance in Scrum; issues can be stored in an issues backlog and addressed at SoS meetings.
+\end{itemize}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{0.9\textwidth}{|l|X|}
+  \hline
+  \textbf{Duration} & \textbf{Agenda Item} \\ \hline
+  Timeboxed to 15 minutes & Each participant answers three questions:
+  \begin{itemize}[nosep]
+    \item What has my team done since we last met that could affect other teams?
+    \item What will my team do before we meet again that could affect other teams?
+    \item What problems is my team having with which it could use help from other teams?
+  \end{itemize}
+  Note: No personal names during this part of the meeting. \\ \hline
+  As needed & Resolve problems and discuss items on an issues backlog. \\ \hline
+\end{tabularx}
+\end{center}
+\src{Cohn 2010}
+
+\subsection{Pair Programming}
+\begin{itemize}
+  \item Pair programming consists of two programmers sharing a single workstation (one screen, keyboard and mouse among the pair).
+  \begin{itemize}
+    \item The programmer at the keyboard is usually called the \textbf{driver}.
+    \item The other, also actively involved in the programming task but focusing more on overall direction is the \textbf{navigator}, who reviews each line of code as it is typed in.
+  \end{itemize}
+  \item \textbf{Ultimate purpose:} Achieving constant code inspection.
+  \item \textbf{Benefits:}
+  \begin{itemize}
+    \item Development time and costs are reduced in the long run.
+    \item Quality is improved.
+    \item Knowledge/Skill transfer and inter-team communication is enhanced.
+    \item Risk mitigation is promoted (pairing is especially effective when working in uncharted territory or solving difficult problems in known parts of the system).
+    \item Overall satisfaction is increased among the programmers.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection{Pair Programming: Basic Rules}
+\begin{itemize}
+  \item It is expected that the programmers swap roles every few minutes or so.
+  \item Both programmers must be actively engaging with the task throughout a paired session, otherwise no benefit can be expected.
+  \item At least the driver, and possibly both programmers, are expected to keep up a running commentary.
+  \begin{itemize}
+    \item Pair programming is ``programming out loud'' -- if the driver is silent, the navigator should intervene.
+  \end{itemize}
+  \item Pair programming cannot be fruitfully forced upon people.
+  \begin{itemize}
+    \item If relationship issues are getting in the way, solve them first!
+  \end{itemize}
+  \item It is not mandatory to apply pair programming all the time; it can be adopted on a part-time basis.
+  \item Indicators of non-performance should be taken seriously: \textbf{Disengagement}, \textbf{``Watch the Master'' Phenomenon}, and \textbf{Silence}.
+\end{itemize}
+
+\subsection{Team Room}
+\begin{itemize}
+  \item The team has the use of a dedicated space for the duration of the project, set apart from other groups' activities.
+  \item This space should be furnished with the various amenities that the team may need, including:
+  \begin{itemize}
+    \item Workstations (adapted for pairing if the team uses that practice).
+    \item Whiteboards and other presentation equipment.
+    \item Adequate wall space to display task boards, project plans or other charts.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection{Alternative Desk Layouts}
+\begin{center}
+\begin{tikzpicture}[desk/.style={draw=black, fill=softorange!80}, ch/.style={circle, fill=capri, minimum size=3mm, inner sep=0pt}]
+  \node[font=\small] at (1.0,4.4) {Central Desk};
+  \draw[desk] (0.5,0) rectangle (1.5,3.5);
+  \draw (0.5,2.7) -- (1.5,2.7) (1.0,0) -- (1.0,2.7) (0.5,1.4) -- (1.5,1.4);
+  \foreach \y in {0.4,0.9,1.8,2.3} { \node[ch] at (0.25,\y) {}; \node[ch] at (1.75,\y) {}; }
+  \node[ch] at (0.8,3.8) {}; \node[ch] at (1.2,3.8) {};
+  \node[font=\small] at (5.0,4.4) {U-Pod};
+  \draw[desk] (3.4,0) rectangle (3.9,3.0); \draw (3.4,2.5) -- (3.9,2.5) (3.4,1.2) -- (3.9,1.2);
+  \draw[desk] (6.1,0) rectangle (6.6,3.0); \draw (6.1,2.5) -- (6.6,2.5) (6.1,1.2) -- (6.6,1.2);
+  \draw[desk] (4.6,3.2) rectangle (5.4,3.9);
+  \node[ch] at (4.8,2.9) {}; \node[ch] at (5.2,2.9) {};
+  \foreach \y in {0.3,0.8,1.4,1.9} { \node[ch] at (4.15,\y) {}; \node[ch] at (5.85,\y) {}; }
+\end{tikzpicture}
+\end{center}
+\src{http://martinfowler.com/bliki/UPod.html}
+
+\subsubsection{Team Room: Example Layout}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize]
+  \draw[capri!60, line width=3pt] (0,8) -- (10,8) node[midway, above, text=white] {Window Wall};
+  \draw[line width=2pt] (0,0) -- (0,8) (10,0) -- (10,8) (0,0) -- (5.0,0);
+  \draw[densely dotted, line width=1pt] (0.1,0.1) -- (5.0,0.1);
+  \node at (2.6,0.35) {Glass Wall};
+  \node[rotate=90, text=softgreen] at (-0.3,4) {Neighbor Scrum Team};
+  \node[rotate=90, text=softgreen] at (10.3,4) {Neighbor Scrum Team};
+  \node[font=\small\itshape, text=softgreen] at (2.5,7.4) {Workspace Room};
+  \draw (0.15,5.5) rectangle (0.45,7.6); \node[rotate=90] at (0.3,6.55) {Counter Top/Storage};
+  \draw (0.15,0.3) rectangle (0.45,2.0); \node[rotate=90] at (0.3,1.15) {Digital Wallboard};
+  \foreach \y in {5.2,3.4,1.6} {
+    \draw[fill=softorange!50, draw=white] (1.6,\y) rectangle (2.35,\y+1.6) node[pos=.5, text=black, align=center] {Work\\Surface};
+    \draw[fill=softorange!50, draw=white] (2.45,\y) rectangle (3.2,\y+1.6) node[pos=.5, text=black, align=center] {Work\\Surface};
+    \foreach \dy in {0.4,1.2} { \draw (1.2,\y+\dy) circle (0.22); \draw (3.6,\y+\dy) circle (0.22); }
+  }
+  \draw[line width=2pt] (5.0,4.8) -- (5.0,8);
+  \draw (4.6,5.0) rectangle (4.85,7.4); \node[rotate=-90] at (4.72,6.2) {Scrum Board};
+  \draw (4.5,0.2) rectangle (4.75,2.5); \node[rotate=-90] at (4.62,1.35) {Bookshelf};
+  \draw[softgreen, line width=3pt] (5.0,0) -- (5.0,2.6); \node[rotate=-90] at (5.25,1.3) {Chest High Wall};
+  \node[font=\small\itshape, text=softgreen] at (6.8,6.4) {Team Lounge};
+  \draw (8.0,7.8) -- (9.6,7.8) -- (9.6,6.0); \draw (8.0,7.3) -- (9.1,7.3) -- (9.1,6.0);
+  \draw (7.2,5.2) rectangle (7.7,5.7); \draw (8.0,5.2) rectangle (8.5,5.7);
+  \draw[line width=2pt] (7.0,0) -- (7.0,2.9) -- (9.9,2.9); \draw[line width=2pt] (7.0,0) -- (10,0);
+  \node[font=\small\itshape, text=softgreen] at (8.3,2.5) {Huddle Room};
+  \draw[rounded corners=4pt] (7.4,1.9) rectangle (9.0,2.15) node[pos=.5] {Monitor};
+  \draw (7.8,0.8) rectangle (8.6,1.7) node[pos=.5, align=center] {Collab\\Pod};
+  \draw (9.6,0.2) rectangle (9.8,2.7); \node[rotate=-90] at (9.45,1.45) {Big White board};
+\end{tikzpicture}
+\end{center}
+\src{http://common-tech.com/2013/02/an-agile-workspace/}
+
+\subsection{Project Charter}
+\begin{itemize}
+  \item A high-level summary of the project's key success factors which is developed and maintained by the team.
+  \begin{itemize}
+    \item It should be compact enough to be displayed on one wall of the team room as a flipchart-sized (A1) sheet of paper.
+  \end{itemize}
+  \item This description includes at least the following:
+  \begin{itemize}
+    \item Major objectives of the project.
+    \item Scope boundaries.
+    \item Agreements between the team and external stakeholders.
+  \end{itemize}
+  \item \textbf{Benefits:}
+  \begin{itemize}
+    \item It converges the overall perception of the team as to the project's goal and important aspects, its stakeholders, and the resources available.
+    \item It results in greater alignment of effort within the team, which is often a key determinant of project outcomes.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection{Project Charter: Example Template (Lean A3)}
+Header fields: \textbf{Owner} (author leading the problem solving), \textbf{Mentor} (person guiding and assessing process), \textbf{Date} (current version date). The sections follow Plan--Do--Check--Act:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{|>{\bfseries}p{2.6cm}|c|X|}
+  \hline
+  Background & Plan &
+  $\bullet$ Why is this important? $\bullet$ Why should the reader care about this situation and be motivated to participate in improving?
+  \newline \emph{Assessment questions:} (1) Is there a clear theme for the problem report that reflects the contents? (2) Is the topic relevant to the organization's objectives? (3) Is there any other reason for working on this topic (e.g., learning purposes)? \\ \hline
+  Current Condition & Plan &
+  $\bullet$ How do things work today? $\bullet$ What is the problem? $\bullet$ Baseline Metrics?
+  \newline \emph{Assessment questions:} (1) Is the current condition clear and logically depicted in a visual manner? (2) How could the current condition be made clearer for the audience? (3) Is the current condition depiction framing a problem or situation to be resolved? (4) What is the actual problem in the current condition? (5) Are the facts of the situation clear, or are there just observations and opinions? (6) Is the problem quantified in some manner or is it too qualitative? \\ \hline
+  Goal / Target Condition & Plan &
+  $\bullet$ What outcomes are expected for what reasons? $\bullet$ What changes in metrics can be plausibly expected?
+  \newline \emph{Assessment questions:} (1) Is there a clear goal or target? (2) What, specifically, is to be accomplished? (3) How will this goal be measured or evaluated? (4) What will improve, by how much, and when? \\ \hline
+  Root Cause Analysis & Plan &
+  $\bullet$ What is the root cause(s) of the problem? $\bullet$ Use a simple problem analysis tool (e.g., 5 why's, fishbone diagram, cause/effect network) to show cause-and-effect relationships.
+  \newline \emph{Assessment questions:} (1) Is the analysis comprehensive at a broad level? (2) Is the analysis detailed enough and did it probe deeply enough on the right issues? (3) Is there evidence of proper five-whys thinking about the true cause? (4) Has cause and effect been demonstrated or linked in some manner? (5) Are all the relevant factors considered (human, machine, material, method, environment, measurement, and so on)? (6) Do all those who will need to collaborate in implementing the countermeasures agree on the cause/effect model reasoning? \\ \hline
+  Countermeasures (Experiments) & Do &
+  $\bullet$ Proposed countermeasure(s) to address each candidate root cause. [This should be a series of quick experiments to validate causal model analysis.] $\bullet$ Predicted results for each countermeasure.
+  \newline \emph{Assessment questions:} (1) Are there clear countermeasures steps identified? (2) Do the countermeasures link to the root cause of the problem? (3) Are the countermeasures focused on the right areas? (4) Who is responsible for doing what, by when (is 5Why-1How clear)? (5) Will these action items prevent recurrence of the problem? (6) Is the implementation order clear and reasonable? (7) How will the effects of the countermeasures be verified? \\ \hline
+  Confirmation (Results) & Check &
+  $\bullet$ Actual result of each countermeasure (experiment). $\bullet$ How does the system actually behave with the countermeasures that are being proposed for implementation in place?
+  \newline \emph{Assessment questions:} (1) How will you measure the effectiveness of the countermeasures? (2) Does the check item align with the previous goal statement? (3) Has actual performance moved line with the goal statement? (4) If performance has not improved, then why? What was missed? \\ \hline
+  Follow-up (Actions) & Act &
+  $\bullet$ What have we learned that does or does not improve the situation? $\bullet$ In the light of the learning, what should be done? $\bullet$ How should the way we work or our standards be adjusted to reflect what we learned? $\bullet$ What do we need to learn next?
+  \newline \emph{Assessment questions:} (1) What is necessary to prevent recurrence of the problem? (2) What remains to be accomplished? (3) What other parts of the organization need to be informed of this result? (4) How will this be standardized and communicated? \\ \hline
+\end{tabularx}
+\end{center}
+\src{https://www.crisp.se/gratis-material-och-guider/a3-template}
+
+\subsection{References (Lecture 5)}
+\begin{itemize}
+  \item Agile Alliance, \emph{Agile 101: Subway Map to Agile Practices}. Published online at: \url{https://agilealliance.org/agile101/subway-map-to-agile-practices/}, 2025 (visited: 11 December 2026).
+  \item Cohn, M., \emph{Succeeding with Agile: Software Development Using Scrum}, Addison-Wesley, 2010.
+  \item Rubin, K.S., \emph{Essential Scrum: A Practical Guide to the Most Popular Agile Process}, Addison-Wesley, 2012.
+  \item Schwaber, K., Sutherland, J., \emph{The Scrum Guide}, Published online at: \url{http://www.scrumguides.org/}, November 2020 (last visited on: 14 September 2024).
+\end{itemize}
+
+% =====================================================================
+\part{Agile Practices: Design (Lecture 6)}
+% =====================================================================
+
+\section{CRC Cards}
+\begin{itemize}
+  \item \textbf{CRC -- Class, Responsibilities, and Collaborators}
+  \item Potential classes are written on CRC Cards. Each Card has three compartments:
+  \begin{itemize}
+    \item \textbf{Class:} The name of the class.
+    \item \textbf{Responsibilities:} A list of the responsibilities of the class (the functions it performs and even the information it is responsible to keep and provide).
+    \item \textbf{Collaborators:} A list of other classes with which this class collaborates in order to fulfill the responsibilities.
+  \end{itemize}
+\end{itemize}
+\begin{center}
+\begin{tikzpicture}[font=\small]
+  \draw (0,0) rectangle (6,3);
+  \draw (0,2.5) -- (6,2.5) (3,0) -- (3,2.5);
+  \node[anchor=west] at (0.1,2.75) {Class name:\quad BankAccount};
+  \node[anchor=north west, align=left] at (0.1,2.45) {Responsibilities:\\Maintain balance};
+  \node[anchor=north west, align=left] at (3.1,2.45) {Collaborators:\\Bank};
+\end{tikzpicture}
+\end{center}
+
+\subsection{CRC Cards: Design Process}
+Steps:
+\begin{enumerate}
+  \item Two or more team members write down on index cards the names of the most important classes involved in the feature.
+  \item The cards are fleshed out with lists of the responsibilities of each class and the names of collaborators.
+  \item Each design idea is validated by playing out a plausible scenario of the computation, each developer taking on the role of one or more classes.
+  \begin{itemize}
+    \item For instance, the dialogue may go as follows (through which classes are anthropomorphized):
+    \begin{enumerate}
+      \item ``Hello, Authentication Controller! I am a Web Request and I would like the contents of this resource.''
+      \item ``Very well, let me have your Credentials so I can give them, together with the name of your requested operation, to our Access Control List; I will then redirect you to a View component depending on the result.''
+    \end{enumerate}
+  \end{itemize}
+\end{enumerate}
+
+\section{Rules of Simplicity}
+A set of criteria, in priority order, proposed by Kent Beck to judge whether some source code is ``simple enough'':
+\begin{enumerate}
+  \item The code is verified by automated tests, and all such tests pass.
+  \item The code contains no duplication.
+  \item The code expresses separately each distinct idea or responsibility.
+  \item The code is composed of the minimum number of components (classes, methods, lines) compatible with the first three criteria.
+\end{enumerate}
+
+\section{Simple Design}
+\begin{itemize}
+  \item A team adopting the ``simple design'' practice bases its software design strategy on the following principles:
+  \begin{itemize}
+    \item Design is an ongoing activity, which includes refactoring and heuristics such as \textbf{YAGNI} (``You Aren't Gonna Need It'').
+    \item Design quality is evaluated based on the rules of code simplicity.
+    \item All design elements such as ``design patterns'', etc.\ are seen as having costs as well as benefits, and design costs must be justified.
+    \item Design decisions should be deferred until the ``\textbf{last responsible moment}'', so as to collect as much information as possible on the benefits of the chosen option before incurring its costs.
+  \end{itemize}
+  \item \textbf{Expected benefits:}
+  \begin{itemize}
+    \item Mitigates the common risk of overdesign (``gold plating'').
+    \item Keeps the software easy to change.
+  \end{itemize}
+\end{itemize}
+
+\section{Quick Design Session}
+\begin{itemize}
+  \item In ``simple design'', developers handle local design decisions moment-to-moment, but for design choices that may have far-reaching consequences:
+  \begin{itemize}
+    \item Two or more developers meet for a \textbf{quick design session} at the whiteboard, possibly using design aids such as CRC cards.
+  \end{itemize}
+  \item Important guidelines for an effective design session:
+  \begin{itemize}
+    \item Considering several credible alternatives, ideally three or more, so that the final choice is based on considerations such as simplicity or conceptual integrity.
+    \item Assessing each alternative on the basis of a concrete, specific scenario.
+    \begin{itemize}
+      \item For instance, envisioning how the acceptance test associated with a given user story would unfold under each possible design.
+    \end{itemize}
+  \end{itemize}
+  \item \textbf{Benefits:}
+  \begin{itemize}
+    \item The design activity is spread out throughout the effort's duration.
+    \item Quick design sessions address the need for more strategic decisions, while refactoring takes care of local design issues.
+  \end{itemize}
+\end{itemize}
+
+\subsection{References (Lecture 6)}
+\begin{itemize}
+  \item Agile Alliance, \emph{Agile 101: Subway Map to Agile Practices}. Published online at: \url{https://agilealliance.org/agile101/subway-map-to-agile-practices/}, 2025 (visited: 11 December 2026).
+  \item Cohn, M., \emph{Succeeding with Agile: Software Development Using Scrum}, Addison-Wesley, 2010.
+  \item Rubin, K.S., \emph{Essential Scrum: A Practical Guide to the Most Popular Agile Process}, Addison-Wesley, 2012.
+\end{itemize}
+
+% =====================================================================
+\part{In-Class Notes}
+% =====================================================================
+
+\section{In-Class Notes}
+% Add notes taken during the lectures here.
+% Suggested layout: one \subsection per session, e.g.
+% \subsection{Session 1}
+% \begin{itemize}
+%   \item ...
+% \end{itemize}
+
+\end{document}
