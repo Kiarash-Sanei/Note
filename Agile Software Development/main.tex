@@ -2268,13 +2268,231 @@ A set of criteria, in priority order, proposed by Kent Beck to judge whether som
 % =====================================================================
 \part{In-Class Notes}
 % =====================================================================
+Notes taken during the lectures (December 2026). Only points that are \emph{not} already in the slides are kept here.
 
-\section{In-Class Notes}
-% Add notes taken during the lectures here.
-% Suggested layout: one \subsection per session, e.g.
-% \subsection{Session 1}
-% \begin{itemize}
-%   \item ...
-% \end{itemize}
+% ---------------------------------------------------------------------
+\section{Methodologies: Background}
+
+\subsection{What a Methodology Answers}
+\begin{itemize}
+  \item A software development methodology answers \textbf{what} is done, \textbf{when}, and \textbf{by whom}. It is a framework that organizes practices.
+  \item The \textbf{modeling language} defines how the models (and ultimately the code) are expressed.
+  \item The \textbf{process} defines what is done, when, and what is produced. Its building blocks are \emph{process units}, \emph{products}, \emph{people}, and \emph{monitoring and measuring}.
+  \item \textbf{Code-and-fix is not software engineering.}
+  \item \textbf{Method engineering (ME)} is used for customizing (tailoring) methodologies to a project.
+\end{itemize}
+
+\subsection{Generations of OO Methodologies}
+\begin{itemize}
+  \item OOSDMs view the system as a collection of interacting objects.
+  \item \textbf{Seminal} methodologies came from individual methodologists; the ``Three Amigos'' (Booch, Rumbaugh, Jacobson) merged their notations into UML.
+  \item \textbf{Integrated} methodologies (e.g., UP/RUP) combine the strengths of the seminal ones into one process.
+  \item Lightweight agile methods were originally not made for scale; for large-scale projects the heavier \textbf{UP/RUP} family was used.
+  \item \textbf{AUP} (Agile Unified Process) is the predecessor of DAD; DAD grew out of it.
+  \item \textbf{FDD} (Feature-Driven Development) is worth knowing as well.
+\end{itemize}
+
+\subsection{Agile: Values, Fears and Ideals}
+\begin{itemize}
+  \item The Agile Manifesto has two parts: \textbf{values} and \textbf{principles} (practical guidance).
+  \item Related work by Scott Ambler: \textbf{Agile Modeling} and \textbf{process patterns} (compare with \emph{design patterns} by the Gang of Four).
+  \item Agile fears three things: \textbf{risk}, \textbf{technical debt}, and \textbf{waste}. Most risk ends up as technical debt.
+  \item ``Good'' in software engineering means \textbf{simple and excellent}.
+  \item Complexity is managed through \textbf{abstraction} and \textbf{partitioning}.
+\end{itemize}
+
+\subsection{Cynefin: Extra Remarks}
+\begin{itemize}
+  \item \textbf{Complex:} agile and Scrum work here; the domain carries risk and you are ``in the dark''.
+  \item \textbf{Chaotic:} there is no room for bureaucracy or authorization steps; act first.
+  \item \textbf{Disorder:} a methodology is meaningless here; the only goal is to get out by breaking the problem down. A big problem must be divided.
+  \item \textbf{Kanban} is the agile choice for maintenance and other interrupt-driven work.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Planning and Project Management}
+
+\subsection{Scrum Planning Levels and Ceremonies}
+\begin{itemize}
+  \item Planning cascades: \textbf{strategic} $\rightarrow$ \textbf{portfolio} $\rightarrow$ \textbf{product} $\rightarrow$ \textbf{release} planning, and then, inside each sprint: \textbf{sprint planning} $\rightarrow$ \textbf{sprint execution} $\rightarrow$ \textbf{sprint review} $\rightarrow$ \textbf{sprint retrospective}.
+  \item The \textbf{sprint review} contains backlog grooming and the demo: it reviews the \emph{product} and the \emph{plan}. The \textbf{retrospective} reviews the \emph{process}.
+  \item \textbf{Grooming} (backlog refinement) is done by the Product Owner and makes work items ready for a sprint; about \textbf{10\%} of the development team's capacity goes to it. About \textbf{20\%} of the time is kept free for swarming on problems.
+  \item An urgent problem raised in the daily meeting is resolved right away; do not wait for the retrospective.
+  \item Iteration wrap-up = demo + evolve our WoW + go-forward decision.
+\end{itemize}
+
+\subsection{Planning Principles}
+\begin{itemize}
+  \item In planning, the next step must be clear; \textbf{accuracy is better than precision}.
+  \item At most about \textbf{20\%} of the requirements are known up front. Epics keep requirements vague and capture only the core.
+  \item Use cases and user stories are both ways of capturing requirements. Requirements are \textbf{elicited}, not merely identified.
+  \item \textbf{Deliverable-based planning:} milestones are defined together in a meeting, and a milestone must never be vague.
+  \item \textbf{Cadence} is discipline, planning and predictability: iterations within a release have equal length.
+  \item First releases are short (lower risk, early feedback); later releases can be longer.
+  \item In Continuous Delivery: Agile, the release ceremony happens at the end, at the time set by the roadmap.
+\end{itemize}
+
+\subsection{The Project Variables}
+\begin{itemize}
+  \item A project has four parameters: \textbf{scope}, \textbf{budget}, \textbf{date}, \textbf{quality}.
+  \item In agile, budget, date and quality are fixed; \textbf{only scope varies}, and it is decided with \textbf{MoSCoW} (Must have, Should have, Could have, Won't have).
+  \item Features are prioritized by \textbf{user value}, \textbf{risk}, \textbf{cost}, and \textbf{knowledge} gained.
+\end{itemize}
+
+\subsection{Project Management Basics}
+\begin{itemize}
+  \item \textbf{Planning:} PERT graph, for the foreseeable future.
+  \item \textbf{Scheduling:} Gantt chart and resource allocation matrix.
+  \item \textbf{Monitoring and control.}
+  \item \textbf{Umbrella activities} run alongside development: quality assurance, risk management, and project management (planning, scheduling, monitoring).
+  \item Scaling a project raises two problems: \textbf{project management} and \textbf{knowledge sharing} (modeling). At scale, scope, date, cost and quality all matter.
+\end{itemize}
+
+\subsection{Feasibility and Business Terms}
+\begin{itemize}
+  \item Feasibility, in order: \textbf{economic} (financial), \textbf{technical}, \textbf{schedule}, \textbf{cultural / human factors}, \textbf{legal}, and \textbf{operational} feasibility (applicability).
+  \item Know these terms: \textbf{BEP} (break-even point), \textbf{NPV} (net present value), \textbf{ROI} (return on investment).
+  \item \textbf{Criticality levels} (what a failure costs): \emph{life} (needs formal methods), \emph{essential money}, \emph{discretionary money}, \emph{comfort}.
+  \item Regulatory compliance examples (US): \textbf{HIPAA} and \textbf{SOX}.
+\end{itemize}
+
+\subsection{Distinctions to Know}
+\begin{itemize}
+  \item \textbf{Sponsor} vs.\ \textbf{customer} vs.\ \textbf{user}.
+  \item \textbf{Portfolio} (a set of connected projects) vs.\ \textbf{program} (a set of highly related projects).
+  \item \textbf{Support} vs.\ \textbf{maintenance}.
+  \item \textbf{Responsibility} vs.\ \textbf{accountability} (very important).
+  \item \textbf{Verification} (it works correctly) vs.\ \textbf{validation} (it is what we want).
+  \item \textbf{Robustness} (does not crash when there is a problem) vs.\ \textbf{reliability} (low fault rate).
+  \item \textbf{Consumable} is a stronger claim than \textbf{shippable}.
+\end{itemize}
+
+\subsection{Working with the Customer}
+\begin{itemize}
+  \item The customer is ``another creature'': build rapport, communicate, and align interests.
+  \item Keep a \textbf{glossary} to handle synonyms and homonyms in the domain.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Analysis, Design and Quality}
+
+\subsection{Analysis vs.\ Design}
+\begin{itemize}
+  \item \textbf{Analysis} is in the \emph{problem domain} and independent of implementation: \emph{what} must the system do, what are its elements and requirements? We model to get into the system.
+  \item \textbf{Design} is in the \emph{solution domain}: \emph{how} the system does it --- architecture, design patterns, and choice of technology.
+  \item \textbf{Preliminary analysis} goes a little into the solution, enough to check feasibility; \textbf{detailed analysis} considers all aspects.
+  \item \textbf{Architectural design} comes first; \textbf{detailed design} then goes into the models.
+  \item In UP, analysis and design produce the architecture, use cases, class diagrams, and package diagrams.
+  \item \textbf{Architecture} is the high-level structure of the system plus its technology, and it should be as complete as possible.
+\end{itemize}
+
+\subsection{Design Quality}
+\begin{itemize}
+  \item The most important non-functional requirement is \textbf{maintainability}; \textbf{coupling} and \textbf{cohesion} are key to it.
+  \item The three pillars of OO: \textbf{encapsulation}, \textbf{inheritance}, \textbf{polymorphism}.
+  \item Know \textbf{SOLID}, plus the \textbf{Principle of Least Knowledge} (Law of Demeter) and the \textbf{Composite Reuse Principle} (prefer composition over inheritance).
+  \item Learn the patterns first.
+  \item Use strict coding standards, a consistent coding style, and refactoring.
+  \item The failure rate over time follows a \textbf{bathtub curve}.
+  \item With CRC cards, a candidate class is dropped when its responsibilities are no longer needed or when it turns out to be just an attribute of another class.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{DAD: Extra Notes}
+
+\subsection{Phases}
+\begin{itemize}
+  \item \textbf{Inception} covers feasibility, one candidate architecture, and light modeling.
+  \item \textbf{Construction} also runs the umbrella activities: QA, risk management, and project management.
+  \item \textbf{Transition} includes completing the user manual and documentation, training the maintenance and support team, training operators, and handling \emph{teething problems}.
+  \item \textbf{Milestones} are a governance mechanism; continued-viability milestones are go/no-go decisions.
+\end{itemize}
+
+\subsection{Ongoing Goals Explained}
+\begin{itemize}
+  \item \textbf{Grow team members:} make a better team.
+  \item \textbf{Coordinate activities:} planning, scheduling, and other project management.
+  \item \textbf{Address risk:} identification, assessment, mitigation.
+  \item \textbf{Evolve WoW:} improve the way of working; a kaizen over the process, the plan and the product.
+  \item \textbf{Leverage and enhance existing infrastructure:} hardware, people, process, standards, and knowledge flow.
+  \item \textbf{Govern delivery team:} the team is governed by (and answers to) the customer.
+\end{itemize}
+
+\subsection{Lifecycles}
+\begin{itemize}
+  \item \textbf{Continuous Delivery: Agile:} with Inception and Transition reduced to activities, there is a risk of sliding into ``fragile''; keep the iteration wrap-up.
+  \item \textbf{Lean:} no ceremonies, avoid waste, priorities set at the last moment. Do not change the pipeline unless you really must. The coordination meeting is recommended daily but not mandatory; Evolve WoW is the retrospective; the demo reviews the product and the plan. All of these happen when the team wants them. Suits very volatile requirements.
+  \item \textbf{Continuous Delivery: Lean:} very fast; many features delivered.
+  \item \textbf{Exploratory:} to \emph{productize} an idea, write a \textbf{vision document} first. A smoke-and-mirrors MVP is one the customer likes even though it has no quality behind it.
+\end{itemize}
+
+\subsection{Program (Team of Teams)}
+\begin{itemize}
+  \item The leadership team has a Program Manager plus three coordination teams: work (product), architecture, and people. People problems are resolved in the people-coordination team of Team Leads.
+  \item The integration and cross-team testing team is an ``$n+1$'' team, needed only at the beginning until the subteams move to CI/CD.
+  \item Of the scaling factors, \textbf{team size} is the most important.
+\end{itemize}
+
+\subsection{Roles and Skills}
+\begin{itemize}
+  \item Sending the Scrum Master to the Scrum of Scrums as well as a team member means more people in the meeting, so more cost.
+  \item \textbf{Niko-Niko calendar:} smiley faces used to record the team's mood each day.
+  \item Swarming can happen at every Tuckman stage.
+  \item A person's skill profile has \textbf{depth} and \textbf{distribution} (breadth), often described by shapes:
+\end{itemize}
+\begin{center}
+\begin{tikzpicture}[sh/.style={fill=capri!60, draw=white}]
+  \foreach \x/\n in {0/I-shaped, 2.4/T-shaped, 4.8/$\Pi$-shaped, 7.2/Dash-shaped, 9.6/Rectangle (comb)} \node[font=\scriptsize] at (\x+0.6,-2.2) {\n};
+  \draw[sh] (0.45,0) rectangle (0.75,-1.8);
+  \draw[sh] (2.4,0) rectangle (3.6,-0.3); \draw[sh] (2.85,-0.3) rectangle (3.15,-1.8);
+  \draw[sh] (4.8,0) rectangle (6.0,-0.3); \draw[sh] (4.95,-0.3) rectangle (5.25,-1.8); \draw[sh] (5.55,-0.3) rectangle (5.85,-1.8);
+  \draw[sh] (7.2,-0.75) rectangle (8.4,-1.05);
+  \draw[sh] (9.6,0) rectangle (10.8,-1.8);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item I = specialist (one deep skill); T = one deep skill plus broad knowledge (generalizing specialist); $\Pi$ = two deep skills plus breadth; dash = generalist (broad, shallow); rectangle = expert (deep in many areas).
+  \item \textbf{Shu-Ha-Ri} (stages of learning): \emph{Shu} -- follow the rules without questions (information); \emph{Ha} -- understand, question, and compare with other methods (knowledge); \emph{Ri} -- move beyond and innovate (insight).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Kanban, Lean and DevOps}
+\begin{itemize}
+  \item A Kanban board is a \textbf{pipeline} with stages; people at each stage pull tickets and work them. There are priorities but no plan --- everything is decided just in time (JIT).
+  \item Parallel work is dangerous because of \textbf{context switching}; the WIP limit protects against it.
+  \item Effort estimates are de-emphasized, but a Team Lead is still needed for the big picture and for meetings.
+  \item To reduce lead time: add people or skills, change WIP limits, or break a state down.
+  \item \textbf{Jidoka:} when there is a problem, stop the line.
+  \item \textbf{Kaizen:} continuous improvement of the process (the retrospective).
+  \item \textbf{DevOps} = development + operations (support and maintenance).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Patterns}
+\begin{itemize}
+  \item \textbf{Timeboxing:} the time for everything is fixed in advance.
+  \item \textbf{Musketeer attitude:} ``all for one, one for all'' --- the whole team owns the outcome.
+  \item \textbf{Swarming:} when work is blocked, the whole team stops and works together to unblock it; in Kanban a blocked item paralyzes the whole pipeline.
+  \item \textbf{Stop the line (Jidoka):} stop and fix a problem as soon as it appears.
+  \item \textbf{Information osmosis:} in a shared team room, information spreads just by being near each other --- but on its own it is not fast enough.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Anti-Patterns}
+\begin{itemize}
+  \item \textbf{Code-and-fix:} write code, fix what breaks, repeat --- no engineering.
+  \item \textbf{Fragile (fake agile):} no customer governance, no documents, no quality; just fast without ceremonies.
+  \item \textbf{Fixed plan:} when the plan is fixed, the team needs better education and tools, adds members, and plans the whole project up front; then comes no testing, no documents, low quality, extra hours, burnout, and less agility.
+  \item \textbf{Mushroom management:} no contact between the project team and the customer (kept in the dark).
+  \item \textbf{Cover your assets:} documents written to protect the authors rather than to be useful.
+  \item \textbf{Corncob:} a difficult person who obstructs the team.
+  \item \textbf{Stovepipe enterprise:} no shared infrastructure; data is scattered across isolated systems.
+  \item \textbf{Stovepipe system:} a system with no good architecture.
+  \item \textbf{Project mismanagement:} monitoring and control are missing.
+  \item \textbf{Adding people late:} adding people lowers quality; \emph{Brooks's law} says adding people to a late project makes it later.
+  \item \textbf{Shotgun surgery:} a small change forces many edits across the code.
+  \item \textbf{Peter principle:} people are promoted until they reach their level of incompetence.
+  \item \textbf{Intellectual violence:} using jargon or theory others do not know to shut down discussion.
+\end{itemize}
 
 \end{document}
