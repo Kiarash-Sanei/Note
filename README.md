@@ -12,6 +12,7 @@ educational materials created by students.
 | Data and Network Security | [DNS.pdf](Data%20and%20Network%20Security/DNS.pdf) | [main.tex](Data%20and%20Network%20Security/main.tex) |
 | Game Theory | [GT.pdf](Game%20Theory/GT.pdf) | [main.tex](Game%20Theory/main.tex) |
 | Linear Algebra | [LA.pdf](Linear%20Algebra/LA.pdf) | [main.tex](Linear%20Algebra/main.tex) |
+| Microservice System Development | [MSD.pdf](Microservice%20System%20Development/MSD.pdf) | [main.tex](Microservice%20System%20Development/main.tex) |
 | Numerical Computations | [NC.pdf](Numerical%20Computations/NC.pdf) | [main.tex](Numerical%20Computations/main.tex) |
 | Operating System | [OS.pdf](Operating%20System/OS.pdf) | [main.tex](Operating%20System/main.tex) |
 | Systems Analysis and Design | [SAD.pdf](Systems%20Analysis%20and%20Design/SAD.pdf) | [main.tex](Systems%20Analysis%20and%20Design/main.tex) |
