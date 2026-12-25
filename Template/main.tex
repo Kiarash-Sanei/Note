@@ -1,0 +1,114 @@
+\documentclass[hidelinks]{article}
+% Page Layout
+\usepackage[a4paper, total={7in, 10in}]{geometry}
+% Colors
+\usepackage[dvipsnames]{xcolor}
+% Math
+\usepackage{amsmath,amssymb,mathrsfs}
+% Lists
+\usepackage{enumitem}
+% Section Styling
+\usepackage{titlesec}
+% Hyperlinks
+\usepackage[unicode]{hyperref}
+\usepackage[all]{hypcap}
+% Code listings
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small\color{white},
+  columns=flexible,
+  breaklines=true,
+  breakatwhitespace=false,
+  frame=single,
+  framesep=6pt,
+  rulecolor=\color{capri},
+  numbers=left,
+  numberstyle=\tiny\color{nudelavender},
+  numbersep=8pt,
+  xleftmargin=2.2em,
+  keywordstyle=\color{brightlavender}\bfseries,
+  commentstyle=\color{SkyBlue}\itshape,
+  stringstyle=\color{capri},
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b,
+}
+% --------------------------------------------------
+% Color Palette
+% --------------------------------------------------
+\definecolor{carminered}{rgb}{1.0,0.0,0.22}
+\definecolor{capri}{rgb}{0.0,0.75,1.0}
+\definecolor{brightlavender}{rgb}{0.75,0.58,0.89}
+\definecolor{nudelavender}{rgb}{0.78, 0.66, 0.70}
+% --------------------------------------------------
+% Dark Theme
+% --------------------------------------------------
+\pagecolor{black}
+\color{white}
+% --------------------------------------------------
+% Section Style
+% --------------------------------------------------
+\titleformat{\section}
+  {\bfseries\Large\color{brightlavender}}
+  {\thesection}{0.5em}{}
+
+\titleformat{\subsection}
+  {\bfseries\color{Thistle}}
+  {\thesubsection}{0.5em}{}
+
+\titleformat{\subsubsection}
+  {\bfseries\color{nudelavender}}
+  {\thesubsubsection}{0.5em}{}
+% --------------------------------------------------
+% Bullet Style
+% --------------------------------------------------
+\setlist[itemize,1]{label=$\bullet$}
+\setlist[itemize,2]{label=$\circ$}
+\setlist[itemize,3]{label=$\bullet$}
+\setlist[itemize,4]{label=$\circ$}
+% --------------------------------------------------
+% Callout for slide highlight boxes
+% --------------------------------------------------
+\newcommand{\callout}[1]{\par\smallskip\noindent{\color{capri}$\blacktriangleright$}\ \textit{#1}\par\smallskip}
+% --------------------------------------------------
+% Title Style
+% --------------------------------------------------
+\title{\color{carminered}\textbf{Course Name}}
+\author{\color{Thistle}Kiarash Sanei}
+\date{\color{SkyBlue}Month Year}
+
+\begin{document}
+\maketitle
+\begin{Large}
+\tableofcontents
+\end{Large}
+\newpage
+
+%=================================================
+\section{First Section}
+%=================================================
+
+\subsection{Lists}
+\begin{itemize}
+  \item \textbf{Term:} a short definition.
+  \begin{itemize}
+    \item A supporting detail.
+  \end{itemize}
+\end{itemize}
+
+\callout{A key point worth remembering.}
+
+\subsection{Math}
+Inline math such as $a^2 + b^2 = c^2$, or a displayed equation:
+\[
+  \sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+\]
+
+\subsection{Code}
+\begin{lstlisting}[language=Python, caption={Example listing}]
+def greet(name):
+    # Say hello
+    return "Hello, " + name
+\end{lstlisting}
+
+\end{document}
