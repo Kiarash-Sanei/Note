@@ -1257,9 +1257,8 @@ Methods for solving linear systems fall into two groups:
     \item \textbf{Iterative methods:} start from an initial guess and improve it each iteration. Examples: Jacobi and Gauss--Seidel (successive approximations).
 \end{itemize}
 
-\textbf{Chapter topics (from the slides):} Cramer's rule; the Gaussian method; the Gaussian compact method; the Crout--Doolittle modification; the method of principal elements; the scheme of Khaletsky; the method of successive approximations (Jacobi, Gauss--Seidel).
+\textbf{Chapter topics (from the slides):} Cramer's rule; the Gaussian method; the Gaussian compact method; the Crout--Doolittle modification; the method of principal elements; the scheme of Khaletsky; the square-root method; computing determinants; computing the inverse matrix; the method of successive approximations (Jacobi, Gauss--Seidel); convergence of iteration methods and SOR.
 
-\callout{The posted slides work out Cramer, Gauss and the compact scheme in detail. The remaining methods appear in the chapter outline only, so Sections~\ref{sec:principal}--\ref{sec:iterative} below summarise them from the course textbook (Kopchenova \& Maron) with small worked examples verified numerically.}
 
 \subsection{Notation}
 
@@ -1472,95 +1471,69 @@ Columns: $i$, $a_{i1},\dots,a_{i4}$, $a_{i5}$ (constants), $a_{i6}=\sum_{j=1}^5a
 \]
 Checks: e.g.\ $1+0.50-0.05+0.50+1.35=3.30$ \checkmark; $0.30+4.02-8.70+21.36=16.98$ \checkmark; and every $\tilde x_i=x_i+1$ \checkmark.
 
-\subsection{Method of Principal Elements (Pivoting)}\label{sec:principal}
-
-\textbf{Problem with plain Gauss:} it fails if a leading element is $0$, and loses accuracy when a leading element is small (we divide by it, magnifying round-off).
-
-\textbf{Method of principal elements} (complete pivoting):
-\begin{enumerate}
-    \item In the matrix $[a_{ij}]$ (coefficients only) choose the element of \textbf{largest modulus}, $a_{pq}$: the \emph{principal element}. Row $p$ is the \emph{principal row}.
-    \item For every other row $i\neq p$ compute the multiplier $m_i=-\dfrac{a_{iq}}{a_{pq}}$ and add $m_i\times$(principal row) to row $i$. This eliminates $x_q$.
-    \item Delete the principal row (store it) and column $q$; repeat on the reduced $(n-1)\times(n-1)$ system.
-    \item Finally solve the stored principal rows in reverse order (each contains one new unknown).
-\end{enumerate}
-Variants: \emph{partial pivoting} (largest $\abs{a_{ik}}$ in the current column only, then swap rows) is the usual practical compromise.
-
-\callout{Gauss's elimination is the special case with principal element $a_{11},a^{(1)}_{22},\dots$ chosen by position. Choosing the largest element keeps all multipliers $\abs{m_i}\le1$, which limits the growth of round-off error.}
-
-\subsubsection{Example: Why Pivoting Matters}
-
-Solve with 3 significant digits:
-\[
-0.0001x+y=1,\qquad x+y=2\qquad(\text{exact: }x=1.0001\ldots,\ y=0.9999\ldots).
-\]
-\textbf{Without pivoting:} $m=10^4$; $y(1-10^4)=2-10^4$ gives $-9999y=-9998$, rounded $-1.00\times10^4\,y=-1.00\times10^4$, so $y=1.00$; then $x=(1-y)/0.0001=0$. \textbf{Wrong.}
-
-\textbf{With pivoting} (principal element $1$ in row 2): subtract $0.0001\times$row 2 from row 1: $(1-0.0001)y=1-0.0002$, so $y=1.00$, then $x=2-y=1.00$. \textbf{Correct.}
-
-\subsubsection{Example: Principal Elements on the $3\times3$ System}
-
-\[
-\left[\begin{array}{rrr|r}1&2&3&6\\2&-1&4&8\\-1&8&\mathbf 2&12\end{array}\right]:\quad
-\text{principal element } a_{32}=8 .
-\]
-$m_1=-\frac28=-\frac14$, $m_2=-\frac{-1}{8}=\frac18$. Adding $m_i\times R_3$ eliminates $x_2$:
-\[
-1.25x_1+2.5x_3=3,\qquad 1.875x_1+4.25x_3=9.5 .
-\]
-Principal element now $4.25$ (coefficient of $x_3$): $m=-\frac{2.5}{4.25}$, giving $\frac{5}{34}x_1=-\frac{44}{17}$, so $x_1=-\frac{88}{5}=-17.6$. Back through the stored principal rows:
-\[
-x_3=\frac{9.5-1.875(-17.6)}{4.25}=10,\qquad
-8x_2=12+x_1-2x_3=12-17.6-20=-25.6\ \Rightarrow\ x_2=-3.2,
-\]
-where the last line uses the first principal row $-x_1+8x_2+2x_3=12$. Same answer as before.
-
-\subsection{LU Factorisation: Crout--Doolittle and the Khaletsky Scheme}\label{sec:lu}
+\subsection{The Crout--Doolittle Modification}\label{sec:lu}
 
 \subsubsection{Idea}
 
-Gaussian elimination secretly factors $A$ into a lower-triangular and an upper-triangular matrix. Once
+In the compact scheme every intermediate number $a^{(k)}_{ij}$ is written down. The \textbf{Crout--Doolittle modification} computes each entry of the final triangular system \emph{directly}, as one accumulated sum of products, using \textbf{multipliers}
 \[
-A=LU,
+m_{ik}=\frac{a^{(k-1)}_{ik}}{a^{(k-1)}_{kk}}\qquad(i>k).
 \]
-solving $A\mathbf x=\mathbf b$ reduces to two triangular solves:
+The reverse procedure is the same as in Gauss: the triangular system
 \[
-L\mathbf y=\mathbf b\ \ (\text{forward substitution}),\qquad U\mathbf x=\mathbf y\ \ (\text{back substitution}).
+\begin{aligned}
+a_{11}x_1+a_{12}x_2+a_{13}x_3+a_{14}x_4&=a_{15}\\
+a^{(1)}_{22}x_2+a^{(1)}_{23}x_3+a^{(1)}_{24}x_4&=a^{(1)}_{25}\\
+a^{(2)}_{33}x_3+a^{(2)}_{34}x_4&=a^{(2)}_{35}\\
+a^{(3)}_{44}x_4&=a^{(3)}_{45}
+\end{aligned}
 \]
-The factorisation costs $\sim\frac13n^3$ once; each new right-hand side then costs only $\sim n^2$.
+is solved from the bottom up. (Here, unlike Gauss's single-division scheme, the rows are \emph{not} divided by their leading elements.)
 
-\begin{itemize}
-    \item \textbf{Doolittle:} $L$ has unit diagonal ($l_{ii}=1$).
-    \item \textbf{Crout / Khaletsky:} $U$ has unit diagonal ($c_{ii}=1$). The \textbf{Khaletsky scheme} writes $A=BC$ with $B$ lower triangular and $C$ unit upper triangular.
-    \item \textbf{Crout--Doolittle modification of the compact scheme:} compute each entry of the factors directly as an \emph{accumulated sum of products} (one pass per entry), instead of storing all intermediate $a^{(k)}_{ij}$; this saves writing and, on a calculator, round-off.
-\end{itemize}
+\subsubsection{Direct Procedure ($n=4$)}
 
-\subsubsection{Khaletsky (Crout) Formulas}
+\begin{enumerate}
+    \item Section I: write $a_{ij}$ ($i=1,\dots,4$; $j=1,\dots,5$) and the row sums $a_{i6}=\sum_{j=1}^{5}a_{ij}$.
+    \item Section II: multipliers of the first step, $m_{i1}=\dfrac{a_{i1}}{a_{11}}$, $i=2,3,4$.
+    \item Section III: second row of the triangular system,
+    \[
+    a^{(1)}_{2j}=a_{2j}-m_{21}a_{1j},\qquad j=2,\dots,6 .
+    \]
+    \emph{Check:} $\sum_{j=2}^{5}a^{(1)}_{2j}$ must not differ from $a^{(1)}_{26}$ by more than one unit of the last retained digit.
+    \item Section IV: multipliers of the second step,
+    \[
+    m_{i2}=\frac{a_{i2}-m_{i1}a_{12}}{a^{(1)}_{22}},\qquad i=3,4 .
+    \]
+    \item Section V: third row,
+    \[
+    a^{(2)}_{3j}=a_{3j}-m_{31}a_{1j}-m_{32}a^{(1)}_{2j},\qquad j=3,\dots,6,
+    \]
+    checked against $a^{(2)}_{36}$.
+    \item Section VI: $m_{43}=\dfrac{a_{43}-m_{41}a_{13}-m_{42}a^{(1)}_{23}}{a^{(2)}_{33}}$.
+    \item Section VII: last row, $a^{(3)}_{4j}=a_{4j}-m_{41}a_{1j}-m_{42}a^{(1)}_{2j}-m_{43}a^{(2)}_{3j}$, $j=4,5,6$; check $a^{(3)}_{44}+a^{(3)}_{45}=a^{(3)}_{46}$.
+    \item Section VIII: reverse procedure; the control column gives $\tilde x_i=x_i+1$.
+\end{enumerate}
 
-For $A=BC$, $B=[b_{ij}]$ lower triangular, $C=[c_{ij}]$ upper triangular with $c_{ii}=1$:
+\callout{General formulas: $a^{(i-1)}_{ij}=a_{ij}-\sum_{k<i}m_{ik}a^{(k-1)}_{kj}$ ($j\ge i$) and $m_{ij}=\big(a_{ij}-\sum_{k<j}m_{ik}a^{(k-1)}_{kj}\big)/a^{(j-1)}_{jj}$ ($i>j$). In matrix language this is $A=LU$ with $L=[m_{ij}]$ unit lower triangular (\textbf{Doolittle}) and $U$ the upper triangular matrix of the rows $a^{(i-1)}_{ij}$.}
+
+\subsubsection{Example: the $4\times4$ System Again}
+
 \[
-b_{i1}=a_{i1},\qquad c_{1j}=\frac{a_{1j}}{b_{11}},
+m_{21}=0.2,\quad m_{31}=0.15,\quad m_{41}=0.5;\qquad
+a^{(1)}_{2j}:\ 0.3,\ 4.02,\ -8.7,\ 21.36 ;
 \]
 \[
-b_{ij}=a_{ij}-\sum_{k=1}^{j-1}b_{ik}c_{kj}\quad(i\ge j>1),\qquad
-c_{ij}=\frac{1}{b_{ii}}\left(a_{ij}-\sum_{k=1}^{i-1}b_{ik}c_{kj}\right)\quad(1<i<j).
+m_{32}=\frac{-1.0-0.15(1.0)}{0.3}=-3.83333,\quad m_{42}=\frac{0.2-0.5(1.0)}{0.3}=-1;\qquad
+a^{(2)}_{3j}:\ 16.425,\ -28.300,\ 77.575 ;
 \]
-Order: alternate --- column $j$ of $B$, then row $j$ of $C$.\\
-Solve $B\mathbf y=\mathbf b$ and $C\mathbf x=\mathbf y$:
 \[
-y_i=\frac{1}{b_{ii}}\left(a_{i,n+1}-\sum_{k=1}^{i-1}b_{ik}y_k\right),\qquad
-x_n=y_n,\quad x_i=y_i-\sum_{k=i+1}^nc_{ik}x_k .
+m_{43}=\frac{6.57}{16.425}=0.4;\qquad a^{(3)}_{44}=1.11998,\quad a^{(3)}_{45}=-1.11998 .
 \]
-\callout{Applying the same formulas to the $(n+1)$-st column treats $\mathbf y$ as an extra column of $C$; adding the control column $n+2$ gives the usual check sums.}
-
-\subsubsection{Example: Khaletsky on the $4\times4$ System}
-
-The factors are exactly the numbers from the Gauss example: the columns of $B$ are the pivot columns, and $C$ holds the $b$-coefficients.
 \[
-B=\begin{bmatrix}2&0&0&0\\0.4&0.3&0&0\\0.3&-1.15&16.425&0\\1.0&-0.3&6.57&1.11998\end{bmatrix},\qquad
-C=\begin{bmatrix}1&0.5&-0.05&0.5\\0&1&13.4&-29\\0&0&1&-1.72298\\0&0&0&1\end{bmatrix}.
+L=\begin{bmatrix}1&0&0&0\\0.2&1&0&0\\0.15&-3.83333&1&0\\0.5&-1&0.4&1\end{bmatrix},\qquad
+U=\begin{bmatrix}2&1&-0.1&1\\0&0.3&4.02&-8.7\\0&0&16.425&-28.3\\0&0&0&1.11998\end{bmatrix}.
 \]
-For instance $b_{32}=a_{32}-b_{31}c_{12}=-1.0-0.3(0.5)=-1.15$ and $c_{23}=\frac{a_{23}-b_{21}c_{13}}{b_{22}}=\frac{4+0.4(0.05)}{0.3}=13.4$.\\
-Forward: $\mathbf y=(1.35,\ 71.2,\ 4.72298,\ -1)^T$. Back: $\mathbf x=(1,2,3,-1)^T$.
+Back substitution gives again $\mathbf x=(1,2,3,-1)^T$.
 
 \subsubsection{Example: Doolittle on the $3\times3$ System}
 
@@ -1570,63 +1543,407 @@ Forward: $\mathbf y=(1.35,\ 71.2,\ 4.72298,\ -1)^T$. Back: $\mathbf x=(1,2,3,-1)
 \underbrace{\begin{bmatrix}1&2&3\\0&-5&-2\\0&0&1\end{bmatrix}}_{U}.
 \]
 The multipliers $2,-1,-2$ of the row operations $R_2-2R_1$, $R_3+R_1$, $R_3+2R_2$ are the entries of $L$.\\
-$L\mathbf y=(6,8,12)^T$: $y=(6,-4,10)$. $U\mathbf x=\mathbf y$: $x_3=10$, $x_2=-\frac{16}5$, $x_1=-\frac{88}5$.
+$L\mathbf y=(6,8,12)^T$: $\mathbf y=(6,-4,10)$. $U\mathbf x=\mathbf y$: $x_3=10$, $x_2=-\frac{16}5$, $x_1=-\frac{88}5$.
 
-\subsection{Iterative Methods: Successive Approximations}\label{sec:iterative}
+\callout{Why factor at all? The factorisation costs $\sim\frac13n^3$ once; afterwards each new right-hand side costs only two triangular solves ($\sim n^2$). This is exactly what makes inverting a matrix (Section~\ref{sec:inverse}) cheap.}
 
-\subsubsection{General Form}
+\subsection{The Method of Principal Elements}\label{sec:principal}
 
-Rewrite $A\mathbf x=\mathbf b$ as
+Richard Courant (1888--1972).
+
+\subsubsection{Why Pivot?}
+
+Plain Gauss fails if a leading element is $0$ and loses accuracy if it is small: we divide by it, so its rounding errors are magnified.
+
+\textbf{Example 1.}
 \[
-\mathbf x=B\mathbf x+\boldsymbol\beta
+\begin{cases}0.0003x_1+1.566x_2=1.569\\ 0.3454x_1-2.436x_2=1.018\end{cases}\qquad(\text{exact: }x_1=10,\ x_2=1).
 \]
-and iterate $\mathbf x^{(k+1)}=B\mathbf x^{(k)}+\boldsymbol\beta$ from some $\mathbf x^{(0)}$ (often $\mathbf x^{(0)}=\boldsymbol\beta$ or $\mathbf 0$). This is the fixed-point method of Section~\ref{sec:roots} in vector form.
-
-\textbf{Sufficient convergence condition.} If some matrix norm satisfies $\|B\|<1$, e.g.
+\emph{Without pivoting} (leading element $0.0003$, multiplier $\approx1151$):
 \[
-\|B\|_\infty=\max_i\sum_j\abs{b_{ij}}<1\quad\text{or}\quad\|B\|_1=\max_j\sum_i\abs{b_{ij}}<1,
+\left[\begin{array}{cc|c}0.0003&1.566&1.569\\0.3454&-2.436&1.018\end{array}\right]\to
+\left[\begin{array}{cc|c}0.0003&1.566&1.569\\0&-1805&-1805\end{array}\right],\quad
+x_2=1,\quad x_1=\frac{1.569-1.566}{0.0003}=\frac{0.003}{0.0003}=10 .
 \]
-then the iteration converges for every $\mathbf x^{(0)}$ to the unique solution, and
+\emph{With pivoting} (swap rows, leading element $0.3454$):
 \[
-\|\mathbf x-\mathbf x^{(k)}\|\le\frac{\|B\|}{1-\|B\|}\,\|\mathbf x^{(k)}-\mathbf x^{(k-1)}\| .
+\left[\begin{array}{cc|c}0.3454&-2.436&1.018\\0&1.568&1.568\end{array}\right],\quad
+x_2=1,\quad x_1=\frac{1.018+2.436}{0.3454}=\frac{3.454}{0.3454}=10 .
 \]
-(Necessary and sufficient: spectral radius $\rho(B)<1$.)
+\callout{Both give $10$ here only because $x_2$ came out exactly $1$. In the first route $x_1=(1.569-1.566x_2)/0.0003$: an error of just $0.001$ in $x_2$ becomes an error of $1.566\times0.001/0.0003\approx5.2$ in $x_1$. In the second route the same error in $x_2$ changes $x_1$ by only $2.436\times0.001/0.3454\approx0.007$.}
 
-\subsubsection{Jacobi's Method}
-
-Solve equation $i$ for $x_i$ (requires $a_{ii}\neq0$):
+\textbf{Example 2} (decisive). Solve exactly-rounded
 \[
-x_i^{(k+1)}=\frac{1}{a_{ii}}\left(a_{i,n+1}-\sum_{j\neq i}a_{ij}x_j^{(k)}\right),\qquad i=1,\dots,n .
+\begin{cases}10^{-5}x_1+x_2=1\\ x_1+x_2=2\end{cases}\qquad(\text{exact: }x_1\approx1.00001,\ x_2\approx0.99999).
 \]
-So $b_{ij}=-a_{ij}/a_{ii}$ ($i\neq j$), $b_{ii}=0$, $\beta_i=a_{i,n+1}/a_{ii}$.
-
-\textbf{Condition:} if $A$ is \textbf{strictly diagonally dominant}, $\abs{a_{ii}}>\sum_{j\ne i}\abs{a_{ij}}$ for all $i$, then $\|B\|_\infty<1$ and Jacobi converges.
-
-\callout{Before iterating, reorder equations / take linear combinations so that the diagonal dominates.}
-
-\subsubsection{Gauss--Seidel Method}
-
-Same as Jacobi, but each newly computed component is used \emph{immediately}:
+\emph{Without pivoting:} $R_2-10^{5}R_1$ gives $(1-10^5)x_2=2-10^5$, so
 \[
-x_i^{(k+1)}=\frac{1}{a_{ii}}\left(a_{i,n+1}-\sum_{j<i}a_{ij}x_j^{(k+1)}-\sum_{j>i}a_{ij}x_j^{(k)}\right).
+x_2=\frac{2-10^5}{1-10^5}=0.99998999\ldots\approx1\ \text{(after rounding)},\qquad
+x_1=\frac{1-x_2}{10^{-5}}\approx0 .\quad\textbf{Wrong.}
 \]
-Diagonal dominance also guarantees convergence of Gauss--Seidel, which usually converges faster than Jacobi and needs only one vector of storage.
+\emph{With pivoting} (row 2 first): $R_2-10^{-5}R_1$ gives $(1-10^{-5})x_2=1-2\times10^{-5}$, so $x_2=1-0.0000100001\ldots\approx1$ and $x_1=2-x_2\approx1$. \textbf{Correct.}
 
-\subsubsection{Example: Jacobi vs.\ Gauss--Seidel}
+\[
+\left[\begin{array}{cc|c}10^{-5}&1&1\\1&1&2\end{array}\right]\to
+\begin{bmatrix}x_1\\x_2\end{bmatrix}\approx\begin{bmatrix}0\\1\end{bmatrix},
+\qquad
+\left[\begin{array}{cc|c}1&1&2\\10^{-5}&1&1\end{array}\right]\to
+\begin{bmatrix}x_1\\x_2\end{bmatrix}\approx\begin{bmatrix}1\\1\end{bmatrix}.
+\]
+
+\subsubsection{The Method}
+
+Write the augmented matrix $M=[a_{ij}]$ ($n\times(n+1)$).
+
+\textbf{Direct procedure.}
+\begin{enumerate}
+    \item Choose a nonzero --- as a rule the \textbf{numerically largest} --- element $a_{pq}$ of $M$ outside the constant column ($q\ne n+1$): the \textbf{principal element}. Row $p$ is the \textbf{principal row}.
+    \item Compute the multipliers $m_i=\dfrac{a_{iq}}{a_{pq}}$, $i\neq p$.
+    \item From each non-principal row $i$ subtract the principal row multiplied by $m_i$. Now column $q$ is zero except for $a_{pq}$.
+    \item Discard column $q$ and the principal row: a matrix $M_1$ with one row and one column fewer.
+    \item Repeat on $M_1$, $M_2$, \dots, $M_{n-1}$.
+    \item Collect all the principal rows (beginning with the last): they form a (permuted) triangular system equivalent to the original.
+\end{enumerate}
+\textbf{Reverse procedure.} Solve that triangular system step by step. Everything fits in one table like the compact scheme, with a $\Sigma$ check column at each stage.
+
+\callout{Gauss is the special case where the principal elements are taken by position ($a_{11},a^{(1)}_{22},\dots$). Choosing the largest element makes every $\abs{m_i}\le1$, which limits the growth of round-off. Partial pivoting (largest $\abs{a_{ik}}$ in the current column only, then swap rows) is the common practical compromise.}
+
+\subsubsection{Example ($4\times4$)}
 
 \[
 \begin{aligned}
-10x_1+x_2+x_3&=12\\
-2x_1+10x_2+x_3&=13\\
-2x_1+2x_2+10x_3&=14
+1.1161x_1+0.1254x_2+0.1397x_3+0.1490x_4&=1.5471\\
+0.1582x_1+1.1675x_2+0.1768x_3+0.1871x_4&=1.6471\\
+0.1968x_1+0.2071x_2+1.2168x_3+0.2271x_4&=1.7471\\
+0.2368x_1+0.2471x_2+0.2568x_3+1.2671x_4&=1.8471
 \end{aligned}
-\qquad(\text{exact: }x_1=x_2=x_3=1).
 \]
-Strictly diagonally dominant; $\|B\|_\infty=\max(0.2,0.3,0.4)=0.4<1$.
+\textbf{Step 1.} Principal element $a_{44}=1.2671$ ($p=q=4$); $m_1=\frac{0.1490}{1.2671}=0.11759$, $m_2=0.14766$, $m_3=0.17923$. Subtracting $m_i\times$row 4 eliminates $x_4$:
 \[
-\text{Jacobi: }\ x_1=1.2-0.1x_2-0.1x_3,\quad x_2=1.3-0.2x_1-0.1x_3,\quad x_3=1.4-0.2x_1-0.2x_2 .
+\begin{array}{c|c|rrr|r|r}
+\text{II} & m_i & a_{i1} & a_{i2} & a_{i3} & a_{i5} & \Sigma\\ \hline
+1 & 0.09353 & 1.08825 & 0.09634 & 0.10950 & 1.32990 & 2.62399\\
+2 & 0.11862 & 0.12323 & 0.13101 & 0.13888 & 1.37436 & 2.76748\\
+3 & & 0.15436 & 0.16281 & \mathbf{1.17077} & 1.41604 & 2.90398\\
+\end{array}
 \]
-From $\mathbf x^{(0)}=\mathbf0$:
+\textbf{Step 2.} Principal element $a^{(1)}_{33}=1.17077$; $m^{(1)}_1=\frac{0.10950}{1.17077}=0.09353$, $m^{(1)}_2=0.11862$:
+\[
+\begin{array}{c|c|rr|r|r}
+\text{III} & m_i & a_{i1} & a_{i2} & a_{i5} & \Sigma\\ \hline
+1 & 0.07296 & 1.07381 & 0.08111 & 1.19746 & 2.35238\\
+2 & & 0.10492 & \mathbf{1.11170} & 1.20639 & 2.42301\\
+\end{array}
+\]
+\textbf{Step 3.} Principal element $a^{(2)}_{22}=1.11170$; $m^{(2)}_1=\frac{0.08111}{1.11170}=0.07296$:
+\[
+\text{IV}:\quad 1.06616\,x_1=1.10944\qquad(\Sigma=2.17560).
+\]
+\textbf{Principal rows} (equivalent triangular system):
+\[
+\begin{aligned}
+1.06616x_1&=1.10944\\
+0.10492x_1+1.11170x_2&=1.20639\\
+0.15436x_1+0.16281x_2+1.17077x_3&=1.41604\\
+0.23680x_1+0.24710x_2+0.25680x_3+1.26710x_4&=1.84710
+\end{aligned}
+\]
+\textbf{Reverse procedure:}
+\[
+x_1=\frac{1.10944}{1.06616}=1.04059,\qquad
+x_2=\frac{1.20639-0.10492(1.04059)}{1.11170}=0.98697,
+\]
+\[
+x_3=\frac{1.41604-0.15436(1.04059)-0.16281(0.98697)}{1.17077}=0.93505,
+\]
+\[
+x_4=\frac{1.84710-0.23680(1.04059)-0.24710(0.98697)-0.25680(0.93505)}{1.26710}=0.88130 .
+\]
+Control solutions: $\tilde x_i=2.04059,\ 1.98697,\ 1.93505,\ 1.88130=x_i+1$ \checkmark.
+
+\subsubsection{Example: Principal Elements on the $3\times3$ System}
+
+\[
+\left[\begin{array}{rrr|r}1&2&3&6\\2&-1&4&8\\-1&8&\mathbf 2&12\end{array}\right]:\quad
+\text{principal element } a_{32}=8 .
+\]
+$m_1=\frac28$, $m_2=-\frac18$; subtracting $m_i\times R_3$ eliminates $x_2$:
+\[
+1.25x_1+2.5x_3=3,\qquad 1.875x_1+4.25x_3=9.5 .
+\]
+Principal element now $4.25$: $m=\frac{2.5}{4.25}$, giving $\frac{5}{34}x_1=-\frac{44}{17}$, so $x_1=-17.6$. Then
+\[
+x_3=\frac{9.5-1.875(-17.6)}{4.25}=10,\qquad
+8x_2=12+x_1-2x_3=-25.6\ \Rightarrow\ x_2=-3.2,
+\]
+using the first principal row $-x_1+8x_2+2x_3=12$. Same answer as before.
+
+\subsection{The Scheme of Khaletsky}
+
+\subsubsection{Formulas}
+
+Write $A\mathbf x=\mathbf b$ with $\mathbf b=(a_{1,n+1},\dots,a_{n,n+1})^T$ and factor $A=BC$:
+\[
+B=\begin{bmatrix}b_{11}&0&\cdots&0\\b_{21}&b_{22}&\cdots&0\\\vdots&&\ddots&\vdots\\b_{n1}&b_{n2}&\cdots&b_{nn}\end{bmatrix}\ (\text{lower}),\qquad
+C=\begin{bmatrix}1&c_{12}&\cdots&c_{1n}\\0&1&\cdots&c_{2n}\\\vdots&&\ddots&\vdots\\0&0&\cdots&1\end{bmatrix}\ (\text{unit upper}).
+\]
+\[
+b_{i1}=a_{i1},\qquad b_{ij}=a_{ij}-\sum_{k=1}^{j-1}b_{ik}c_{kj}\quad(i\ge j>1),
+\]
+\[
+c_{1j}=\frac{a_{1j}}{b_{11}},\qquad c_{ij}=\frac{1}{b_{ii}}\Big(a_{ij}-\sum_{k=1}^{i-1}b_{ik}c_{kj}\Big)\quad(1<i<j).
+\]
+Then solve $B\mathbf y=\mathbf b$ and $C\mathbf x=\mathbf y$:
+\[
+y_1=\frac{a_{1,n+1}}{b_{11}},\quad y_i=\frac{1}{b_{ii}}\Big(a_{i,n+1}-\sum_{k=1}^{i-1}b_{ik}y_k\Big);\qquad
+x_n=y_n,\quad x_i=y_i-\sum_{k=i+1}^{n}c_{ik}x_k .
+\]
+\callout{Order of filling: column 1 of $B$, row 1 of $C$, column 2 of $B$, row 2 of $C$, \dots\ (a ``staircase''). The $y_i$ are just the formula for $c_{i,n+1}$, and the $\Sigma$ column is treated like one more constant column for checking.}
+
+\subsubsection{Example}
+
+\[
+\begin{aligned}
+3x_1+x_2-x_3+2x_4&=6\\
+-5x_1+x_2+3x_3-4x_4&=-12\\
+2x_1+x_3-x_4&=1\\
+x_1-5x_2+3x_3-3x_4&=3
+\end{aligned}
+\qquad(\Sigma=11,\ -17,\ 3,\ -1).
+\]
+\begin{enumerate}
+    \item Column 1 of $B$ = column 1 of $A$: $3,-5,2,1$.
+    \item Row 1 of $C$: divide row 1 by $b_{11}=3$: $c_{12}=0.333333$, $c_{13}=-0.333333$, $c_{14}=0.666667$, ($c_{15}=y_1=2$, $c_{16}=3.666667$).
+    \item Column 2 of $B$: $b_{22}=1-(-5)(\frac13)=2.666667$, $b_{32}=0-2(\frac13)=-0.666667$, $b_{42}=-5-1(\frac13)=-5.333333$.
+    \item Row 2 of $C$: $c_{23}=\frac{3-(-5)(-\frac13)}{8/3}=0.5$, $c_{24}=-0.25$, ($y_2=-0.75$, $c_{26}=0.5$).
+    \item Continue: $b_{33}=2$, $b_{43}=6$, $c_{34}=-1.25$, $b_{44}=2.5$.
+\end{enumerate}
+\[
+B=\begin{bmatrix}3&0&0&0\\-5&2.666667&0&0\\2&-0.666667&2&0\\1&-5.333333&6&2.5\end{bmatrix},\qquad
+C=\begin{bmatrix}1&0.333333&-0.333333&0.666667\\0&1&0.5&-0.25\\0&0&1&-1.25\\0&0&0&1\end{bmatrix}.
+\]
+\textbf{Forward} ($B\mathbf y=\mathbf b$):
+\[
+y_1=\tfrac63=2,\quad y_2=\frac{-12+5(2)}{2.666667}=-0.75,\quad y_3=\frac{1-2(2)-0.666667(0.75)}{2}=-1.75,
+\]
+\[
+y_4=\frac{3-2+5.333333(-0.75)-6(-1.75)}{2.5}=3 .
+\]
+\textbf{Back} ($C\mathbf x=\mathbf y$):
+\[
+x_4=3,\quad x_3=-1.75+1.25(3)=2,\quad x_2=-0.75-0.5(2)+0.25(3)=-1,
+\]
+\[
+x_1=2-0.333333(-1)+0.333333(2)-0.666667(3)=1 .
+\]
+So $\mathbf x=(1,-1,2,3)^T$; the $\Sigma$ column gives $\tilde x_i=x_i+1$.
+
+\callout{Khaletsky is Crout's factorisation ($C$ has the unit diagonal); Crout--Doolittle above is Doolittle's ($L$ has it). They differ only in where the pivots are stored: $B=L\cdot\mathrm{diag}(U)$.}
+
+\subsection{The Square-Root Method}
+
+\subsubsection{Formulas}
+
+For a \textbf{symmetric} matrix ($a_{ij}=a_{ji}$), the $LU$ factorisation can be chosen with $L=U^T$:
+\[
+A=U^TU,\qquad U=\begin{bmatrix}u_{11}&u_{12}&\cdots&u_{1n}\\0&u_{22}&\cdots&u_{2n}\\\vdots&&\ddots&\vdots\\0&\cdots&0&u_{nn}\end{bmatrix}.
+\]
+Equating $a_{ij}=\sum_k u_{ki}u_{kj}$:
+\[
+u_{11}=\sqrt{a_{11}},\qquad u_{1j}=\frac{a_{1j}}{u_{11}}\ (j>1),
+\]
+\[
+u_{ii}=\sqrt{a_{ii}-\sum_{k=1}^{i-1}u_{ki}^2}\ (1<i\le n),\qquad
+u_{ij}=\frac{a_{ij}-\sum_{k=1}^{i-1}u_{ki}u_{kj}}{u_{ii}}\ (i<j),\qquad u_{ij}=0\ (i>j).
+\]
+Since $\det A=\det U^T\det U=(u_{11}\cdots u_{nn})^2\ne0$, every $u_{ii}\neq0$. Replace $A\mathbf x=\mathbf b$ by $U^T\mathbf y=\mathbf b$, $U\mathbf x=\mathbf y$:
+\[
+y_1=\frac{b_1}{u_{11}},\quad y_i=\frac{b_i-\sum_{k<i}u_{ki}y_k}{u_{ii}};\qquad
+x_n=\frac{y_n}{u_{nn}},\quad x_i=\frac{y_i-\sum_{k>i}u_{ik}x_k}{u_{ii}} .
+\]
+\callout{About half the work and storage of Gauss (only $U$ is computed). If $A$ is positive definite (Cholesky), all radicands are positive; otherwise some $u_{ii}$ are purely imaginary, which is allowed --- the imaginary units cancel in $\mathbf x$.}
+
+\subsubsection{Example (HW\#3)}
+
+\[
+\begin{aligned}
+x_1+3x_2-2x_3\phantom{{}+0x_4}-2x_5&=0.5\\
+3x_1+4x_2-5x_3+x_4-3x_5&=5.4\\
+-2x_1-5x_2+3x_3-2x_4+2x_5&=5\\
+x_2-2x_3+5x_4+3x_5&=7.5\\
+-2x_1-3x_2+2x_3+3x_4+4x_5&=3.3
+\end{aligned}
+\]
+\callout{The slides' table prints $a_{36}=0.5$; the equation and the check sum $S_3=1$ both require $b_3=5$.}
+
+\textbf{Solution (completed here; the slides leave it as HW\#3).} With $i=\sqrt{-1}$:
+\[
+U=\begin{bmatrix}
+1&3&-2&0&-2\\
+0&2.23607i&-0.44721i&-0.44721i&-1.34164i\\
+0&0&0.89443i&2.01246i&1.56525i\\
+0&0&0&3.04138&2.21939\\
+0&0&0&0&0.82199i
+\end{bmatrix}
+\]
+(e.g.\ $u_{22}=\sqrt{4-3^2}=\sqrt{-5}=2.23607i$, $u_{23}=\frac{-5-3(-2)}{2.23607i}=-0.44721i$).
+\[
+\mathbf y=(0.5,\ -1.74413i,\ -7.58027i,\ -2.29337,\ 0.16440i),\qquad
+\boxed{\mathbf x=(-6.1,\ -2.2,\ -6.8,\ -0.9,\ 0.2)} .
+\]
+Check, row 1: $-6.1-6.6+13.6-0.4=0.5$ \checkmark.
+
+\subsection{Computing Determinants}
+
+\textbf{By Gauss.} Elimination does not change the determinant except for the divisions, so
+\[
+\Delta=\det A=a_{11}\,a^{(1)}_{22}\,a^{(2)}_{33}\cdots a^{(n-1)}_{nn}
+\]
+--- the product of the \textbf{leading elements} (since $A=LU$ with $L$ unit lower triangular, $\det A=\det U$). With principal elements, multiply the principal elements, with sign $(-1)^s$ if the rows/columns end up permuted by $s$ transpositions.
+
+\textbf{Example.} The determinant of the $4\times4$ principal-elements system:
+\[
+\Delta=a_{44}\,a^{(1)}_{33}\,a^{(2)}_{22}\,a^{(3)}_{11}=1.26710\times1.17077\times1.11170\times1.06616=1.75829 .
+\]
+(The principal elements lie on the diagonal, so no sign change; exact value $1.75831$.)
+
+\textbf{By the square-root method} (symmetric $A$):
+\[
+\det A=\det U^T\det U=(u_{11}u_{22}\cdots u_{nn})^2 .
+\]
+\textbf{Example.}
+\[
+\det\begin{bmatrix}1.00&0.42&0.54&0.66\\0.42&1.00&0.32&0.44\\0.54&0.32&1.00&0.22\\0.66&0.44&0.22&1.00\end{bmatrix}
+=(1.00\times0.90752\times0.83537\times0.70560)^2=0.53492^2=0.28614 .
+\]
+
+\callout{Cost $\sim\frac13n^3$, against $n!$ for cofactor expansion.}
+
+\subsection{Computing the Inverse Matrix (Gauss--Jordan)}\label{sec:inverse}
+
+Wilhelm Jordan (1842--1899).
+
+\textbf{Facts.} $A$ is non-singular iff $\det A\neq0$, and every non-singular matrix has an inverse (sketch: $\operatorname{adj}(A)\,A=A\,\operatorname{adj}(A)=(\det A)I$).
+
+\textbf{Method.} Let $A^{-1}=[\mathbf x_1\ \cdots\ \mathbf x_n]$ (columns) and $I=[\mathbf e_1\ \cdots\ \mathbf e_n]$. Then
+\[
+AA^{-1}=[A\mathbf x_1\ \cdots\ A\mathbf x_n]=[\mathbf e_1\ \cdots\ \mathbf e_n],
+\]
+i.e.\ $n$ linear systems $A\mathbf x_i=\mathbf e_i$ with the \emph{same} matrix --- $n^2$ unknowns. Solve them all at once in one compact Gauss table with $n$ constant columns $a_{i5,\mathrm I},\dots,a_{i5,\mathrm{IV}}$ (the columns of $I$) plus the $\Sigma$ column. The forward pass is done once; the reverse pass gives one column of $A^{-1}$ per constant column.
+
+\textbf{Example.}
+\[
+A=\begin{bmatrix}1.8&-3.8&0.7&-3.7\\0.7&2.1&-2.6&-2.8\\7.3&8.1&1.7&-4.9\\1.9&-4.3&-4.9&-4.7\end{bmatrix}.
+\]
+The forward pass (one compact table with four constant columns) and the reverse pass give
+\[
+A^{-1}=\begin{bmatrix}
+-0.21121&-0.45839&0.16286&0.26956\\
+-0.03533&0.16873&0.01573&-0.08920\\
+0.23030&0.04607&-0.00944&-0.19885\\
+-0.29316&-0.38837&0.06128&0.18513
+\end{bmatrix}.
+\]
+\callout{The slides list the reverse-pass values column by column from $x_4$ up to $x_1$ (e.g.\ column I: $-0.29316$, $0.23030$, $-0.03533$, $-0.21121$). Checked: $AA^{-1}=I$ to 5 decimals.}
+
+\subsection{Iterative Methods: Successive Approximations}\label{sec:iterative}
+
+\subsubsection{Idea}
+
+Start from an initial approximation $\mathbf x^{(0)}$ and generate $\mathbf x^{(1)},\mathbf x^{(2)},\dots$; stop when the iterates stabilise, e.g.\ when
+\[
+\frac{\|\mathbf x^{(p+1)}-\mathbf x^{(p)}\|}{\|\mathbf x^{(p+1)}\|}<\varepsilon
+\quad(\text{or simply }\max_i\abs{x_i^{(p+1)}-x_i^{(p)}}<\varepsilon).
+\]
+\callout{For small systems iterative methods are slower than Gaussian elimination and seldom used. For \textbf{large, sparse} systems (many zero entries) they are efficient in both storage and computation.}
+
+\subsubsection{Jacobi's Method (Simple Iteration)}
+
+Assuming $a_{ii}\neq0$, solve equation $i$ for $x_i$:
+\[
+x_i=\beta_i+\sum_{j\neq i}b_{ij}x_j,\qquad \beta_i=\frac{b_i}{a_{ii}},\quad b_{ij}=-\frac{a_{ij}}{a_{ii}}\ (i\neq j),\ b_{ii}=0,
+\]
+i.e.\ $\mathbf x=\boldsymbol\beta+B\mathbf x$. Take $\mathbf x^{(0)}=\boldsymbol\beta$ and iterate
+\[
+\boxed{\,\mathbf x^{(k+1)}=\boldsymbol\beta+B\mathbf x^{(k)}\,}\qquad
+x_i^{(k+1)}=\beta_i+\sum_{j=1}^{n}b_{ij}x_j^{(k)} .
+\]
+\textbf{Matrix form.} Split $A=D-L-U$ ($D$ diagonal, $-L$ strictly lower, $-U$ strictly upper part of $A$). Then $D\mathbf x=\mathbf b+(L+U)\mathbf x$, and if $D^{-1}$ exists
+\[
+\mathbf x=\underbrace{D^{-1}\mathbf b}_{\boldsymbol\beta}+\underbrace{D^{-1}(L+U)}_{B}\mathbf x .
+\]
+If $\mathbf x^{(k)}\to\mathbf x$, then $\mathbf x=\boldsymbol\beta+B\mathbf x$: the solution is a \textbf{fixed point} of $G(\mathbf x)=\boldsymbol\beta+B\mathbf x$ (compare Section~\ref{sec:roots}).
+
+\subsubsection{Example: Jacobi, $\varepsilon=10^{-3}$}
+
+\[
+\begin{aligned}
+20.9x_1+1.2x_2+2.1x_3+0.9x_4&=21.70\\
+1.2x_1+21.2x_2+1.5x_3+2.5x_4&=27.46\\
+2.1x_1+1.5x_2+19.8x_3+1.3x_4&=28.76\\
+0.9x_1+2.5x_2+1.3x_3+32.1x_4&=49.72
+\end{aligned}
+\]
+\[
+x_1=\tfrac{1}{20.9}(21.70-1.2x_2-2.1x_3-0.9x_4),\quad
+x_2=\tfrac{1}{21.2}(27.46-1.2x_1-1.5x_3-2.5x_4),
+\]
+\[
+x_3=\tfrac{1}{19.8}(28.76-2.1x_1-1.5x_2-1.3x_4),\quad
+x_4=\tfrac{1}{32.1}(49.72-0.9x_1-2.5x_2-1.3x_3).
+\]
+Starting from $\mathbf x^{(0)}=\boldsymbol\beta=(1.0383,\,1.2953,\,1.4525,\,1.5489)$, e.g.\ $x_1^{(1)}=\frac{1}{20.9}(21.70-1.560-3.045-1.395)=0.75$:
+\[
+\begin{array}{c|cccc|c}
+k & x_1 & x_2 & x_3 & x_4 & \max\abs{\Delta}\\ \hline
+1 & 0.75 & 0.95 & 1.14 & 1.36 & \\
+2 & 0.8106 & 1.0118 & 1.2117 & 1.4077 & \\
+3 & 0.7978 & 0.9977 & 1.1975 & 1.3983 & \\
+4 & 0.8004 & 1.0005 & 1.2005 & 1.4003 & 0.0030\\
+5 & 0.7999 & 0.9999 & 1.1999 & 1.3999 & 0.0006\\
+\end{array}
+\]
+After $k=4$ the differences ($0.0026$, $0.0028$, $0.0030$, $0.0020$) still exceed $10^{-3}$; after $k=5$ they are $0.0005$, $0.0006$, $0.0006$, $0.0004<10^{-3}$. So $\mathbf x\approx(0.7999,\ 0.9999,\ 1.1999,\ 1.3999)$; exact: $(0.8,\ 1.0,\ 1.2,\ 1.4)$.
+
+\subsubsection{The Gauss--Seidel Method}
+
+Philipp Ludwig von Seidel (1821--1896).
+
+A modification of simple iteration: when computing $x_i^{(k+1)}$, the already computed \emph{new} values $x_1^{(k+1)},\dots,x_{i-1}^{(k+1)}$ are used at once:
+\[
+\boxed{\,x_i^{(k+1)}=\beta_i+\sum_{j<i}b_{ij}x_j^{(k+1)}+\sum_{j>i}b_{ij}x_j^{(k)}\,}
+\]
+\begin{itemize}
+    \item \textbf{Jacobi:} in iteration $p+1$ the old values $x_1^{(p)},\dots,x_n^{(p)}$ are substituted into every equation \emph{simultaneously}.
+    \item \textbf{Seidel:} each new $x_i^{(p+1)}$ replaces the old value \emph{immediately} in the following substitutions.
+\end{itemize}
+Matrix form: $(D-L)\mathbf x^{(k+1)}=U\mathbf x^{(k)}+\mathbf b$, i.e.\ $T_{GS}=(D-L)^{-1}U$, $\mathbf c_{GS}=(D-L)^{-1}\mathbf b$.
+
+\subsubsection{Example: Seidel}
+
+\[
+\begin{cases}10x_1+x_2+x_3=12\\ 2x_1+10x_2+x_3=13\\ 2x_1+2x_2+10x_3=14\end{cases}
+\Longrightarrow
+\begin{cases}x_1=1.2-0.1x_2-0.1x_3\\ x_2=1.3-0.2x_1-0.1x_3\\ x_3=1.4-0.2x_1-0.2x_2\end{cases}
+\]
+With $\mathbf x^{(0)}=(1.2,0,0)$:
+\[
+x_1^{(1)}=1.2,\quad x_2^{(1)}=1.3-0.2(1.2)=1.06,\quad x_3^{(1)}=1.4-0.2(1.2)-0.2(1.06)=0.948 .
+\]
+\[
+\begin{array}{c|ccc}
+k & x_1 & x_2 & x_3\\ \hline
+0 & 1.2000 & 0.0000 & 0.0000\\
+1 & 1.2000 & 1.0600 & 0.9480\\
+2 & 0.9992 & 1.0054 & 0.9991\\
+3 & 0.9996 & 1.0002 & 1.0001\\
+4 & 1.0000 & 1.0000 & 1.0000\\
+\end{array}
+\qquad(\text{exact: }1,1,1).
+\]
+\callout{The slides write $x_2^{(1)}=1.6$ (typo for $1.06$) and list $x_3^{(2)}=0.991$ (should be $0.9991$).}
+
+\textbf{Comparison with Jacobi} (same system, from $\mathbf x^{(0)}=\mathbf0$):
 \[
 \begin{array}{c|ccc|ccc}
  & \multicolumn{3}{c|}{\textbf{Jacobi}} & \multicolumn{3}{c}{\textbf{Gauss--Seidel}}\\
@@ -1639,7 +1956,76 @@ k & x_1 & x_2 & x_3 & x_1 & x_2 & x_3\\ \hline
 6 & 0.9996 & 0.9995 & 0.9993 & & & \\
 \end{array}
 \]
-\callout{Gauss--Seidel reaches 4-digit accuracy in 4 iterations; Jacobi needs about 6--7.}
+
+\textbf{Simple iteration vs.\ Seidel:}
+\begin{itemize}
+    \item Seidel usually (not always!) converges faster.
+    \item Seidel needs less memory: an old value is overwritten as soon as the new one is known; Jacobi must keep the whole previous vector (twice the storage).
+    \item But Jacobi is perfectly suited to \textbf{parallel} computation (all $x_i^{(k+1)}$ independent); Seidel is inherently sequential.
+\end{itemize}
+
+\subsection{Convergence of General Iteration Methods}
+
+Both methods have the form
+\[
+\mathbf x^{(p+1)}=\mathbf c+T\mathbf x^{(p)},\qquad \mathbf x^{(0)}\ \text{arbitrary}
+\]
+($T=B$ for Jacobi, $T=(D-L)^{-1}U$ for Seidel).
+
+\textbf{Definition.} The \textbf{spectral radius} of $A$ is $\rho(A)=\max\abs{\lambda}$ over the eigenvalues $\lambda$ of $A$.
+
+\textbf{Theorem.} For any $\mathbf x^{(0)}\in\mathbb R^n$, the sequence $\mathbf x^{(p)}=\mathbf c+T\mathbf x^{(p-1)}$ converges to the unique solution of $\mathbf x=\mathbf c+T\mathbf x$ \textbf{if and only if} $\rho(T)<1$.
+
+\textbf{Proof of ($\Leftarrow$)} (``just for fun'' in the slides). Two lemmas:
+\begin{enumerate}[label=(\alph*)]
+    \item $\rho(A)<1\iff\lim_{n\to\infty}A^n\mathbf x=\mathbf 0$ for every $\mathbf x$.
+    \item If $\rho(T)<1$ then $(I-T)^{-1}$ exists and $(I-T)^{-1}=I+T+T^2+\cdots=\sum_{j\ge0}T^j$.\\
+    \emph{Proof.} If $T\mathbf x=\lambda\mathbf x$ then $(I-T)\mathbf x=(1-\lambda)\mathbf x$; since $\abs\lambda<1$, $0$ is not an eigenvalue of $I-T$. With $S_m=I+T+\cdots+T^m$, $(I-T)S_m=I-T^{m+1}\to I$.
+\end{enumerate}
+Now unroll the iteration:
+\[
+\mathbf x^{(p)}=\mathbf c+T\mathbf x^{(p-1)}=(I+T)\mathbf c+T^2\mathbf x^{(p-2)}=\cdots=(I+T+\cdots+T^{p-1})\mathbf c+T^p\mathbf x^{(0)} .
+\]
+Since $T^p\mathbf x^{(0)}\to\mathbf0$,
+\[
+\lim_{p\to\infty}\mathbf x^{(p)}=\Big(\sum_{j\ge0}T^j\Big)\mathbf c=(I-T)^{-1}\mathbf c=\mathbf x .\qquad\blacksquare
+\]
+
+\textbf{Definition.} $A$ is \textbf{diagonally dominant} if $\abs{a_{ii}}\ge\sum_{j\ne i}\abs{a_{ij}}$ for each $i$, and \textbf{strictly} diagonally dominant if the inequality is strict for each $i$.
+
+\textbf{Theorem.} If $A$ is strictly diagonally dominant, then for any $\mathbf x^{(0)}$ both the Jacobi and the Gauss--Seidel methods converge to the unique solution of $A\mathbf x=\mathbf b$.
+
+\textbf{Matrix norm.} $\|A\|=\max_{\|\mathbf x\|=1}\|A\mathbf x\|=\max_{\mathbf z\ne\mathbf0}\dfrac{\|A\mathbf z\|}{\|\mathbf z\|}$ (for $\|\cdot\|_\infty$ this is the maximum absolute row sum).
+
+\textbf{Theorem.} If $\|T\|<1$ for some natural norm, then $\mathbf x^{(k)}$ converges for any $\mathbf x^{(0)}$ to some $\mathbf x$, and
+\[
+\|\mathbf x-\mathbf x^{(k)}\|\le\|T\|^k\|\mathbf x^{(0)}-\mathbf x\|,\qquad
+\|\mathbf x-\mathbf x^{(k)}\|\le\frac{\|T\|^k}{1-\|T\|}\|\mathbf x^{(1)}-\mathbf x^{(0)}\| .
+\]
+
+\textbf{Remarks.}
+\begin{enumerate}
+    \item No general result says which of Jacobi and Gauss--Seidel is better for an arbitrary system.
+    \item If $a_{ij}\le0$ for $i\neq j$ and $a_{ii}>0$ (Stein--Rosenberg): when one method converges both do, and Gauss--Seidel converges faster; when one diverges both do, and Gauss--Seidel diverges more strongly.
+    \item $\rho(A)\le\|A\|$ for every natural norm, so $\|T\|<1$ is a convenient \emph{sufficient} test.
+    \item The rate of convergence is governed by the spectral radius: $\|\mathbf x^{(k)}-\mathbf x\|\approx\rho(T)^k\|\mathbf x^{(0)}-\mathbf x\|$. To accelerate convergence, choose a method whose iteration matrix has the smallest spectral radius.
+\end{enumerate}
+
+\callout{Check on the examples: in the $3\times3$ Seidel example $\|B\|_\infty=\max(0.2,0.3,0.4)=0.4<1$; in the Jacobi example the rows of $B$ sum to $0.20,\,0.25,\,0.25,\,0.15$, so $\|B\|_\infty=0.25$ --- which is why both converge so fast.}
+
+\subsection{Successive Over-Relaxation (SOR)}
+
+Weight the Gauss--Seidel update by a \textbf{relaxation factor} $\omega$:
+\[
+x_i^{(k)}=(1-\omega)x_i^{(k-1)}+\frac{\omega}{a_{ii}}\Big(b_i-\sum_{j<i}a_{ij}x_j^{(k)}-\sum_{j>i}a_{ij}x_j^{(k-1)}\Big),
+\]
+i.e.
+\[
+\mathbf x^{(k)}=\mathbf c_\omega+T_\omega\mathbf x^{(k-1)},\qquad
+T_\omega=(D-\omega L)^{-1}\big[(1-\omega)D+\omega U\big],\qquad
+\mathbf c_\omega=\omega(D-\omega L)^{-1}\mathbf b,
+\]
+for $0<\omega<2$. $\omega=1$ is Gauss--Seidel; $1<\omega<2$ (over-relaxation) accelerates convergence for systems that converge by Gauss--Seidel.
 
 \subsection{Summary of Linear-System Methods}
 
@@ -1649,10 +2035,15 @@ k & x_1 & x_2 & x_3 & x_1 & x_2 & x_3\\ \hline
 \text{Cramer} & \text{direct} & n+1\ \text{determinants; only for tiny }n\\
 \text{Gauss} & \text{direct} & \tfrac13n^3\ \text{ops; forward + back substitution}\\
 \text{Gauss compact} & \text{direct} & \text{one table + check-sum column }\Sigma\\
+\text{Crout--Doolittle} & \text{direct} & A=LU\ \text{with multipliers }m_{ij};\ \text{no intermediate tables}\\
 \text{Principal elements} & \text{direct} & \text{pivot on largest }\abs{a_{pq}};\ \text{stable}\\
-\text{Crout--Doolittle / Khaletsky} & \text{direct} & A=LU\ (=BC);\ \text{cheap for many RHS}\\
-\text{Jacobi} & \text{iterative} & \text{converges if }\|B\|<1\ \text{(diag.\ dominant)}\\
+\text{Khaletsky} & \text{direct} & A=BC,\ C\ \text{unit upper}\\
+\text{Square root} & \text{direct} & A=U^TU\ \text{for symmetric }A;\ \det A=(\prod u_{ii})^2\\
+\text{Gauss--Jordan inverse} & \text{direct} & A\mathbf x_i=\mathbf e_i,\ \text{all columns in one table}\\
+\text{Jacobi} & \text{iterative} & \mathbf x^{(k+1)}=\boldsymbol\beta+B\mathbf x^{(k)};\ \text{parallel}\\
 \text{Gauss--Seidel} & \text{iterative} & \text{uses new values at once; usually faster}\\
+\text{SOR} & \text{iterative} & \text{Seidel weighted by }\omega\in(0,2)\\
+\text{Convergence} & & \iff\rho(T)<1;\ \text{sufficient: }\|T\|<1\ \text{or strict diag.\ dominance}\\
 \end{array}
 \]
 %=================================================
