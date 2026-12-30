@@ -2812,4 +2812,1496 @@ so truncation is negligible and the accuracy is set by the 4-decimal table (abou
 \end{array}
 \]
 
+%=================================================
+\section{Numerical Differentiation}\label{sec:diff}
+%=================================================
+
+\subsection{Idea}
+
+Numerical differentiation is used when $y=f(x)$ is known only as a table $y_i=f(x_i)$ at equally spaced points $x_i=x_0+ih$ ($i=0,\pm1,\pm2,\dots$). Choose $n+1$ points, replace $f$ by an interpolation polynomial $P_n$ (Section~\ref{sec:interp}) and differentiate the polynomial:
+\[
+f'(x)\approx P_n'(x).
+\]
+
+\subsection{Formulas from Interpolation Polynomials}
+
+With $q=\dfrac{x-x_0}{h}$ (so $\frac{d}{dx}=\frac1h\frac{d}{dq}$):
+
+\textbf{Newton's forward polynomial} on $x_0,\dots,x_4$:
+\[
+f(x)=y_0+q\Delta y_0+\frac{q(q-1)}{2!}\Delta^2y_0+\frac{q(q-1)(q-2)}{3!}\Delta^3y_0+\cdots
+\]
+\[
+f'(x)\approx\frac1h\Big(\Delta y_0+\frac{2q-1}{2}\Delta^2y_0+\frac{3q^2-6q+2}{6}\Delta^3y_0+\frac{2q^3-9q^2+11q-3}{12}\Delta^4y_0\Big).
+\]
+
+\textbf{Stirling's polynomial} on $x_{-2},\dots,x_2$:
+\[
+f'(x)\approx\frac1h\Big(\frac{\Delta y_{-1}+\Delta y_0}{2}+q\Delta^2y_{-1}+\frac{3q^2-1}{6}\cdot\frac{\Delta^3y_{-2}+\Delta^3y_{-1}}{2}+\frac{2q^3-q}{12}\Delta^4y_{-2}\Big).
+\]
+
+\subsection{Derivatives at Table Points}
+
+Usually derivatives are needed at the nodes ($q=0$).
+
+\textbf{First rows of the table} (Newton forward):
+\[
+y_0'\approx\frac1h\Big(\Delta y_0-\frac12\Delta^2y_0+\frac13\Delta^3y_0-\cdots+(-1)^{n-1}\frac1n\Delta^ny_0\Big).
+\]
+\textbf{Last rows} (Newton backward, $f(x)=y_0+q\Delta y_{-1}+\frac{q(q+1)}{2!}\Delta^2y_{-2}+\cdots$):
+\[
+y_0'\approx\frac1h\Big(\Delta y_{-1}+\frac12\Delta^2y_{-2}+\frac13\Delta^3y_{-3}+\cdots+\frac1n\Delta^ny_{-n}\Big).
+\]
+\textbf{Middle of the table} (Stirling):
+\[
+y_0'\approx\frac1h\Big(\frac{\Delta y_{-1}+\Delta y_0}{2}-\frac16\cdot\frac{\Delta^3y_{-2}+\Delta^3y_{-1}}{2}+\frac1{30}\cdot\frac{\Delta^5y_{-3}+\Delta^5y_{-2}}{2}-\cdots\Big).
+\]
+\callout{These formulas assume the finite differences behave regularly (decrease with order).}
+
+\subsubsection{Formulas in Terms of Function Values}
+
+On a computer it is handier to use the $y_i$ directly. Keeping one or two terms of Stirling's formula:
+\[
+\boxed{\,y_0'\approx\frac{y_1-y_{-1}}{2h}\,},\qquad
+\boxed{\,y_0'\approx\frac{y_{-2}-8y_{-1}+8y_1-y_2}{12h}\,}.
+\]
+
+\subsection{Second Derivatives}
+
+Differentiating Stirling's polynomial twice ($q=0$):
+\[
+y_0''\approx\frac1{h^2}\Big(\Delta^2y_{-1}-\frac1{12}\Delta^4y_{-2}+\frac1{90}\Delta^6y_{-3}-\cdots\Big),\qquad
+\boxed{\,y_0''\approx\frac{y_{-1}-2y_0+y_1}{h^2}\,}.
+\]
+Beginning and end of the table (Newton), less convenient and less accurate:
+\[
+y_0''\approx\frac1{h^2}\Big(\Delta^2y_0-\Delta^3y_0+\frac{11}{12}\Delta^4y_0-\frac56\Delta^5y_0+\cdots\Big),\qquad
+y_0''\approx\frac1{h^2}\Big(\Delta^2y_{-2}+\Delta^3y_{-3}+\frac{11}{12}\Delta^4y_{-4}+\frac56\Delta^5y_{-5}+\cdots\Big).
+\]
+\callout{Accuracy drops sharply with the order of the derivative, so in practice these formulas are seldom used beyond the second derivative.}
+
+\subsection{Example: $y=\sinh2x$, $h=0.05$}
+
+Find $y'$ and $y''$ at $x=0.0$ and $x=0.1$. Differences beyond the 4th are practically zero:
+\[
+\begin{array}{c|c|c|c|c|c}
+x & y & \Delta y & \Delta^2y & \Delta^3y & \Delta^4y\\ \hline
+0.00 & 0.00000 & 0.10017 & 0.00100 & 0.00101 & 0.00003\\
+0.05 & 0.10017 & 0.10117 & 0.00201 & 0.00104 & 0.00003\\
+0.10 & 0.20134 & 0.10318 & 0.00305 & 0.00107 & \\
+0.15 & 0.30452 & 0.10623 & 0.00412 & & \\
+0.20 & 0.41075 & 0.11035 & & & \\
+0.25 & 0.52110 & & & & \\
+\end{array}
+\]
+\textbf{At $x=0$} (first row, Newton):
+\[
+y'\approx20\big(0.10017-0.00050+0.00034-0.00001\big)=2.0000,\qquad
+y''\approx400\big(0.00100-0.00101+\tfrac{11}{12}0.00003\big)\approx0.007 .
+\]
+\textbf{At $x=0.1$} (middle, Stirling):
+\[
+y'\approx20\Big(\frac{0.10117+0.10318}{2}-\frac16\cdot\frac{0.00101+0.00104}{2}\Big)=20(0.10217-0.00017)=2.0400,
+\]
+\[
+y''\approx400\Big(0.00201-\tfrac1{12}0.00003\Big)\approx0.803 .
+\]
+Exact: $y'=2\cosh2x$, $y''=4\sinh2x$; at $0$: $2$ and $0$; at $0.1$: $2.0401$ and $0.8053$.
+\callout{The slides give $y''(0)\approx0.008$ and $y''(0.1)\approx0.804$ by rounding $\tfrac{11}{12}\Delta^4$ and $\tfrac1{12}\Delta^4$ differently; the unrounded values are $0.007$ and $0.803$. Either way, the error in $y''$ is about $10^{-2}$, much larger than in $y'$, as expected.}
+
+\subsection{Errors in Numerical Differentiation}
+
+Two kinds of error:
+\begin{itemize}
+    \item \textbf{Truncation error} from replacing $f$ by $P_n$, estimated by $\dfrac{h^n}{n+1}\abs{f^{(n+1)}(\xi)}$, $\xi\in(x_0,x_n)$ or $(x_{-n},x_0)$ --- of little use, since $f^{(n+1)}$ is usually unknown.
+    \item \textbf{Rounding error} from inaccurate $y_i$.
+\end{itemize}
+In practice: if $f$ has no rapidly varying components, small differences of order $m$ show that $P_n$ fits well. If the $m$-th differences differ by less than their rounding error, they are practically constant; higher differences are not used, and the truncation error is taken as at most one unit of the last digit of $y_i$ divided by $h$. If the formula is truncated earlier, the rejected terms estimate the error.
+
+\textbf{Error propagation through differences.} If each $y_i$ has absolute error $\varepsilon$:
+\[
+\begin{array}{l|cccc}
+\text{Difference} & \Delta y & \Delta^2y & \Delta^3y & \Delta^ky\\ \hline
+\text{Absolute error} & 2\varepsilon & 4\varepsilon & 8\varepsilon & 2^k\varepsilon\\
+\end{array}
+\]
+
+\subsection{Optimal Step Size}
+
+The total error is truncation + rounding. As $h$ decreases, truncation error falls but rounding error grows, so there is an \textbf{optimal $h$}. For $y_0'\approx\frac{y_1-y_{-1}}{2h}$:
+\[
+\text{truncation}\le\frac{h^2}{6}M_3,\quad M_3=\max_{[x_{-1},x_1]}\abs{f'''},\qquad
+\text{rounding}\approx\frac{2\varepsilon}{2h}=\frac{\varepsilon}{h}.
+\]
+The optimum is reached when
+\[
+\frac{h^2}{6}M_3=\frac12\cdot\frac{\varepsilon}{h}\qquad\Big(\text{or }\frac1{6h}\abs{\Delta^3y}\approx\frac12\cdot\frac\varepsilon h\Big),
+\]
+i.e.\ the truncation error is about half the rounding error, and the total error is at most $\frac32\cdot\frac\varepsilon h$. Other formulas are treated the same way.
+
+\callout{Minimising $E(h)=\frac{h^2}{6}M_3+\frac\varepsilon h$ directly gives $h_{\text{opt}}=\sqrt[3]{3\varepsilon/M_3}$, which is exactly the condition above.}
+
+\subsection{Homework}
+
+Find the errors of $y'$ and $y''$ at $x=0.0$ and $x=0.1$ in the $\sinh2x$ example, assuming all digits of the given $y_i$ are correct.
+
+\textbf{Hint (worked here).} $\varepsilon=0.5\times10^{-5}$. At $x=0.1$: rounding error of $y'\approx\varepsilon/h=10^{-4}$, of $y''\approx4\varepsilon/h^2=0.008$; truncation is negligible (next terms involve $\Delta^5\approx0$). So $y'(0.1)=2.0400\pm0.0001$ and $y''(0.1)=0.80\pm0.01$, consistent with the exact $2.0401$, $0.8053$.
+
+%=================================================
+\section{Numerical Integration}\label{sec:integ}
+%=================================================
+
+\subsection{Quadrature Formulas}
+
+$\int_a^bf(x)\,dx$ is the area under the graph of $f$ (for continuous $f$, the common limit of upper and lower sums). Replacing $f$ by an interpolation polynomial gives a \textbf{quadrature formula}
+\[
+\int_a^bf(x)\,dx=\sum_{k=0}^{n}A_kf(x_k)+E(f),
+\]
+where $x_k$ are the chosen points, the coefficients $A_k$ depend only on the points (not on $f$), and $E(f)$ is the remainder. If $a$ and $b$ are interpolation points the formula is of \textbf{closed type}, otherwise of \textbf{open type}.
+
+\subsection{Newton--Cotes Formulas (Equally Spaced, Closed)}
+
+With $P_n(x)=\sum_if(x_i)L_i(x)$ and the interpolation error (Section~\ref{sec:interp}):
+\[
+\int_a^bf\,dx=\sum_{i=0}^nA_if(x_i)+E(f),\qquad A_i=\int_a^bL_i(x)\,dx,\qquad
+E(f)=\frac1{(n+1)!}\int_a^b\prod_{i=0}^n(x-x_i)\,f^{(n+1)}(\eta(x))\,dx .
+\]
+Put $x_j=x_0+jh$, $q=\frac{x-x_0}{h}$, so $x-x_j=(q-j)h$, and $q^{[n+1]}=q(q-1)\cdots(q-n)$. Then
+\[
+L_i(x)=\frac{(-1)^{n-i}}{i!\,(n-i)!}\cdot\frac{q^{[n+1]}}{q-i},\qquad
+A_i=h\frac{(-1)^{n-i}}{i!\,(n-i)!}\int_0^n\frac{q^{[n+1]}}{q-i}\,dq=(b-a)H_i,
+\]
+\[
+H_i=\frac1n\cdot\frac{(-1)^{n-i}}{i!\,(n-i)!}\int_0^n\frac{q^{[n+1]}}{q-i}\,dq\quad(\textbf{Cotes coefficients}),\qquad
+\int_a^bf\,dx\approx(b-a)\sum_{i=0}^nH_if(x_i).
+\]
+The error is $\mathcal O\big(h^{2\lfloor n/2\rfloor+3}\big)$.
+
+\subsection{Trapezoidal Rule}
+
+\subsubsection{Derivation ($n=1$)}
+
+$x_0=a$, $x_1=b$, $h=b-a$, $P_1(x)=\frac{x-x_1}{x_0-x_1}f(x_0)+\frac{x-x_0}{x_1-x_0}f(x_1)$.
+
+\textbf{Weighted mean value theorem for integrals.} If $f$ is continuous on $[a,b]$ and $g$ is integrable and does not change sign there, then $\int_a^bf(x)g(x)\,dx=f(c)\int_a^bg(x)\,dx$ for some $c\in(a,b)$. (With $g\equiv1$: $f(c)=\frac1{b-a}\int_a^bf$.)
+
+Since $(x-x_0)(x-x_1)\le0$ on $[x_0,x_1]$:
+\[
+E(f)=\frac12\int_{x_0}^{x_1}f''(\eta(x))(x-x_0)(x-x_1)\,dx=\frac12f''(\eta)\Big[\frac{x^3}3-\frac{x_1+x_0}2x^2+x_0x_1x\Big]_{x_0}^{x_1}=-\frac{h^3}{12}f''(\eta).
+\]
+\[
+\boxed{\,\int_{x_0}^{x_1}f\,dx=\frac h2\big[f(x_0)+f(x_1)\big]-\frac{h^3}{12}f''(\eta)\,}
+\]
+
+\subsubsection{Composite Trapezoidal Formula}
+
+With $h=\frac{b-a}{n}$, $y_i=f(x_i)$:
+\[
+\int_a^bf\,dx\approx h\Big[\frac{y_0+y_n}2+y_1+y_2+\cdots+y_{n-1}\Big],\qquad
+E(f)=-\frac{nh^3}{12}f''(\xi)=-\frac{(b-a)h^2}{12}f''(\xi),\ a<\xi<b .
+\]
+\callout{Exact for linear $f$ ($f''=0$). Error $\mathcal O(h^2)$ overall.}
+
+\subsubsection{Example: $\int_0^1e^{-x^2}dx$, $n=10$}
+
+$y''=2(2x^2-1)e^{-x^2}$; $\abs{y''}$ is largest at $x=0$ (value 2), so
+\[
+\abs{E}\le\frac{2}{12}(1)(0.1)^2<0.002 .
+\]
+Working with one extra digit:
+\[
+y_i=1.0000,\ 0.9900,\ 0.9608,\ 0.9139,\ 0.8521,\ 0.7788,\ 0.6977,\ 0.6126,\ 0.5273,\ 0.4449,\ 0.3679,
+\]
+and $\frac12(y_0+y_{10})+\sum_{1}^{9}y_i=7.4620$, so
+\[
+\int_0^1e^{-x^2}dx\approx0.1\times7.4620=0.7462\approx0.746 .
+\]
+
+\subsection{Simpson's Rule}
+
+\subsubsection{Derivation ($n=2$)}
+
+$x_0=a$, $x_1=a+h$, $x_2=b$, $h=\frac{b-a}2$. Cotes coefficients:
+\[
+H_0=\frac12\cdot\frac12\int_0^2(q-1)(q-2)\,dq=\frac16,\quad
+H_1=-\frac12\int_0^2q(q-2)\,dq=\frac23,\quad
+H_2=\frac14\int_0^2q(q-1)\,dq=\frac16,
+\]
+\[
+\boxed{\,\int_{x_0}^{x_2}f\,dx\approx2h\Big[\tfrac16f(x_0)+\tfrac23f(x_1)+\tfrac16f(x_2)\Big]=\frac h3\big[f(x_0)+4f(x_1)+f(x_2)\big]\,},\qquad
+R=-\frac{h^5}{90}f^{(4)}(\eta).
+\]
+\callout{Homework in the slides: prove $R(h)=\int_{x_1-h}^{x_1+h}f-\frac h3[f(x_1-h)+4f(x_1)+f(x_1+h)]=-\frac{h^5}{90}f^{(4)}(\eta)$. (Hint: differentiate $R(h)$ three times; $R'''(h)=-\frac h3[f'''(x_1+h)-f'''(x_1-h)]=-\frac{2h^2}{3}f^{(4)}(\xi)$, then integrate back using $R(0)=R'(0)=R''(0)=0$ and the weighted mean value theorem.)}
+
+\subsubsection{Composite Simpson Formula}
+
+$n=2m$ (an \textbf{odd} number of points), $h=\frac{b-a}{2m}$:
+\[
+\int_a^bf\,dx\approx\frac h3\big[y_0+y_{2m}+2(y_2+y_4+\cdots+y_{2m-2})+4(y_1+y_3+\cdots+y_{2m-1})\big],
+\]
+\[
+R=-\frac{mh^5}{90}f^{(4)}(\xi)=-\frac{(b-a)h^4}{180}f^{(4)}(\xi),\quad a<\xi<b .
+\]
+\callout{Exact for polynomials up to degree \textbf{three} (one more than the interpolant!), because $f^{(4)}=0$. Error $\mathcal O(h^4)$.}
+
+\subsubsection{Example: $\int_0^1e^{x^2}dx$, $n=10$}
+
+$y^{(4)}=4(4x^4+12x^2+3)e^{x^2}$, largest at $x=1$: $76e$. So $\abs{R}\le\frac{5(0.1)^5}{90}\times76\times2.718\approx0.000115$. Sums: $y_0+y_{10}=3.7183$, odd $=7.2685$, even $=5.5441$:
+\[
+\int_0^1e^{x^2}dx\approx\frac1{30}(3.7183+4\times7.2685+2\times5.5441)=1.46268\approx1.4627 .
+\]
+
+\subsubsection{Example: $\int_0^1\frac{dx}{1+x}$, $n=10$}
+
+$f^{(4)}=24(1+x)^{-5}$, largest at $0$: $\abs{R_2}\le\frac{1\times(0.1)^4}{180}\times24\approx1.3\times10^{-5}$. Sums $1.50000$, odd $\sigma_1=3.45955$, even $\sigma_2=2.72818$:
+\[
+\int_0^1\frac{dx}{1+x}\approx\frac1{30}(1.50000+4\times3.45955+2\times2.72818)=0.69315 .
+\]
+Rounding error $R_1=\frac12\times10^{-5}$; total error $R=0.5\times10^{-5}+1.3\times10^{-5}=1.8\times10^{-5}$. (Exact: $\ln2=0.693147$.)
+
+\subsection{Newton's Three-Eighths Rule ($n=3$)}
+
+\[
+\int_{x_0}^{x_3}f\,dx\approx\frac{3h}8\big[f(x_0)+3f(x_1)+3f(x_2)+f(x_3)\big],\qquad R_3=-\frac{3h^5}{80}f^{(4)}(\eta),\quad h=\frac{b-a}3 .
+\]
+\textbf{Composite} ($n=3m$, $h=\frac{b-a}{3m}$):
+\[
+\int_a^bf\,dx\approx\frac{3h}8\big[y_0+y_{3m}+2(y_3+y_6+\cdots+y_{3m-3})+3(y_1+y_2+y_4+y_5+\cdots+y_{3m-2}+y_{3m-1})\big],
+\]
+\[
+R_3=-\frac{3mh^5}{80}f^{(4)}(\eta)=-\frac{(b-a)h^4}{80}f^{(4)}(\eta).
+\]
+
+\textbf{Example.} $\int_0^{0.6}\frac{dx}{1+x}$, $h=0.1$: $\abs{R_3}\le\frac{6(0.1)^5}{80}\times24=1.8\times10^{-5}$. Sums: ends $1.62500$, $i=3$: $0.76923$, others $3.12338$:
+\[
+\int_0^{0.6}\frac{dx}{1+x}\approx\frac38(0.1)\big(1.62500+2(0.76923)+3(3.12338)\big)=\frac38(0.1)(1.62500+1.53846+9.37014)=0.47001 .
+\]
+(Exact $\ln1.6=0.470004$.)
+
+\subsection{Choosing the Step Size}
+
+\subsubsection{From the Remainder Term}
+
+To get accuracy $\varepsilon$: choose $h$ with $\abs R<\frac\varepsilon2$, then compute with enough digits that the rounding error is below $\frac\varepsilon2$.
+
+\textbf{Example.} $\int_{\pi/4}^{\pi/2}\frac{\sin x}{x}dx$ by Simpson to $\varepsilon=10^{-3}$. We need $\frac{h^4(b-a)}{180}\max\abs{f^{(4)}}<0.5\times10^{-3}$, where
+\[
+f^{(4)}(x)=\frac{\sin x}x+4\frac{\cos x}{x^2}-12\frac{\sin x}{x^3}-24\frac{\cos x}{x^4}+24\frac{\sin x}{x^5}.
+\]
+Grouping as $\frac{\sin x}{x}\big(1-\frac{12}{x^2}+\frac{24}{x^4}\big)+4\frac{\cos x}{x^2}\big(\frac6{x^2}-1\big)$ (both positive and decreasing on the interval), the maximum is at $\frac\pi4$: $\abs{f^{(4)}}<81$. Hence $h^4\frac{\pi/4}{180}\times81<0.5\times10^{-3}$, $h<0.19$. An even number of parts: $h=\frac\pi{24}=0.13$, $n=6$. Four decimals suffice:
+\[
+\int_{\pi/4}^{\pi/2}\frac{\sin x}xdx\approx\frac h3\big[y_0+y_6+4(y_1+y_3+y_5)+2(y_2+y_4)\big]=0.043633(1.5369+4\times2.3386+2\times1.5649)=0.6118\approx0.612 .
+\]
+
+\subsubsection{Double Computation and Runge's Principle}
+
+Finding $\max\abs{f^{(k)}}$ is often laborious. Instead compute $I_n$ and $I_{2n}$: if $\abs{I_n-I_{2n}}<\varepsilon$ put $I\approx I_{2n}$; otherwise halve $h$ again. Runge's estimate of the error of $I_{2n}$:
+\[
+\Delta\approx\frac13\abs{I_n-I_{2n}}\ (\text{trapezoidal}),\qquad
+\Delta\approx\frac1{15}\abs{I_n-I_{2n}}\ (\text{Simpson}).
+\]
+(A starting step near $\sqrt[m]{\varepsilon}$ is sometimes recommended, $m=2$ for trapezoid, $m=4$ for Simpson.)
+\callout{Why $\frac13$ and $\frac1{15}$: with error $\approx Ch^p$, $I-I_{2n}\approx\frac{I_{2n}-I_n}{2^p-1}$; $p=2$ gives $\frac13$, $p=4$ gives $\frac1{15}$.}
+
+\textbf{Example.} $\int_0^\pi\frac{dx}{x+\cos x}$ by Simpson to $3\times10^{-4}$.
+\[
+I_4=\frac\pi{12}\times7.8457=2.0540,\quad I_8=\frac\pi{24}\times15.6161=2.0441,\quad \abs{I_4-I_8}=0.0099;
+\]
+even $\frac1{15}(0.0099)>3\times10^{-4}$, so halve again:
+\[
+I_{16}=\frac\pi{48}\times31.2169=2.0432,\qquad\abs{I_8-I_{16}}=0.0010,\quad\tfrac1{15}(0.0010)<3\times10^{-4}.
+\]
+So $\int_0^\pi\frac{dx}{x+\cos x}=2.0432$ (exact $2.04306$).
+
+\subsection{Gaussian Quadrature}
+
+\subsubsection{Motivation}
+
+Newton--Cotes formulas integrate interpolants at \emph{equally spaced} points; an $(n+1)$-point formula is exact for polynomials of degree $\le n$ (Simpson: $\le3$).
+
+\textbf{Definition.} A quadrature rule has \textbf{degree of precision} $d$ if it integrates all polynomials of degree $\le d$ exactly.
+
+In \textbf{Gauss' formula}
+\[
+\int_{-1}^1f(t)\,dt=\sum_{i=1}^nA_if(t_i)+R_n(f)
+\]
+both the $n$ weights $A_i$ \emph{and} the $n$ nodes $t_i\in[-1,1]$ are free: $2n$ parameters, the same number as the coefficients of a polynomial of degree $2n-1$. With the right choice the formula is exact for all polynomials of degree $\le2n-1$ (the nodes are the roots of the Legendre polynomial $P_n$).
+
+\subsubsection{Derivation for $n=2$}
+
+Require exactness for $1,t,t^2,t^3$:
+\[
+A_1+A_2=2,\quad A_1t_1+A_2t_2=0,\quad A_1t_1^2+A_2t_2^2=\tfrac23,\quad A_1t_1^3+A_2t_2^3=0 .
+\]
+Unique solution $A_1=A_2=1$, $t_{1,2}=\mp\frac{\sqrt3}3$:
+\[
+\boxed{\,\int_{-1}^1f(t)\,dt\approx f\big(-\tfrac{\sqrt3}3\big)+f\big(\tfrac{\sqrt3}3\big)\,}
+\]
+
+\subsubsection{Table and General Interval}
+
+\[
+\begin{array}{c|l|l}
+n & \pm t_i & A_i\\ \hline
+4 & 0.861136312,\ 0.339981044 & 0.347854845,\ 0.652145155\\
+5 & 0.906179846,\ 0.538469310,\ 0 & 0.236926885,\ 0.478628670,\ 0.568888889\\
+7 & 0.949107912,\ 0.741531186,\ 0.405845151,\ 0 & 0.129484966,\ 0.279705391,\ 0.381830051,\ 0.417959184\\
+\end{array}
+\]
+with $R_4\approx2.88\times10^{-7}f^{(8)}(\xi)$, $R_5\approx8.08\times10^{-10}f^{(10)}(\xi)$, $R_7\approx2.13\times10^{-15}f^{(14)}(\xi)$, $-1<\xi<1$.
+For $[a,b]$ substitute $x=\frac{b+a}2+\frac{b-a}2t$:
+\[
+\int_a^bf(x)\,dx=\frac{b-a}2\sum_{i=1}^nA_if(x_i)+R_n^*,\qquad x_i=\frac{b+a}2+\frac{b-a}2t_i,\qquad R_n^*=\Big(\frac{b-a}2\Big)^{2n+1}R_n(f).
+\]
+
+\subsubsection{Example: $\int_0^1\frac{dx}{1+x^2}$, $n=5$}
+
+$x=\frac12+\frac12t$ gives $I=2\int_{-1}^1\frac{dt}{4+(t+1)^2}$.
+\[
+\begin{array}{c|r|l|l}
+i & t_i & f(t_i) & A_i\\ \hline
+1 & -0.906179846 & 0.24945107 & 0.236926885\\
+2 & -0.538469310 & 0.23735995 & 0.478628670\\
+3 & 0 & 0.2 & 0.568888889\\
+4 & 0.538469310 & 0.15706261 & 0.478628670\\
+5 & 0.906179846 & 0.13100114 & 0.236926885\\
+\end{array}
+\qquad I\approx2\sum A_if(t_i)=0.78539816,
+\]
+correct in all digits ($\pi/4=0.785398163$) with only five function values.
+
+\subsection{Integrating with Power Series}
+
+If $f(x)=\sum_{k\ge0}c_kx^k$ converges on $(-R,R)\supset[a,b]$, integrate termwise:
+\[
+\int_a^bf(x)\,dx=\sum_{k=0}^\infty\frac{c_k}{k+1}\big(b^{k+1}-a^{k+1}\big).
+\]
+If the series converges fast, use a partial sum; the error = truncation of the series + rounding.
+
+\textbf{Example.} $\int_0^1e^{-x^2}dx$ with seven terms of $e^{-x^2}=\sum(-1)^n\frac{x^{2n}}{n!}$:
+\[
+\int_0^1e^{-x^2}dx\approx1-\frac13+\frac1{10}-\frac1{42}+\frac1{216}-\frac1{1320}+\frac1{9360}.
+\]
+Alternating series: $\abs{R_7}\le\frac{1}{15\times7!}=\frac1{75600}<1.5\times10^{-5}$. Summing to four decimals: $\int_0^1e^{-x^2}dx=0.7468$.
+
+\subsection{Improper Integrals}
+
+\subsubsection{Kantorovich: Isolating the Singularity}
+
+Let $f$ become infinite at $c\in[a,b]$. By definition
+\[
+\int_a^bf\,dx=\lim_{\delta_1,\delta_2\to0}\Big(\int_a^{c-\delta_1}f\,dx+\int_{c+\delta_2}^bf\,dx\Big).
+\]
+For accuracy $\varepsilon$ choose $\delta_1,\delta_2$ so small that $\abs{\int_{c-\delta_1}^{c+\delta_2}f\,dx}<\frac\varepsilon2$, compute $S_1=\int_a^{c-\delta_1}f$ and $S_2=\int_{c+\delta_2}^bf$ by quadrature to $\frac\varepsilon4$ each, and put $\int_a^bf\approx S_1+S_2$.
+
+\textbf{Example.} $I=\int_{0.3}^2\frac{e^{-x}\,dx}{\sqrt[4]{2+x-x^2}}$ within $0.05$; singular at $x=2$ (since $2+x-x^2=(2-x)(1+x)$). Split $I=I_1+I_2$ at $2-\delta$. For $\delta\le0.1$:
+\[
+0<I_2<\frac{e^{-1.9}}{\sqrt[4]{2.9}}\int_{2-\delta}^2\frac{dx}{\sqrt[4]{2-x}}=0.115\times\frac43\delta^{3/4}=0.153\,\delta^{3/4};
+\]
+$\delta=0.1$ gives $I_2<0.028$. Simpson for $I_1$ with $2h=0.8$ and $h=0.4$: $0.519$ and $0.513$, so $I_1\approx0.51$ within $0.004$, and $I\approx0.51$.
+\callout{Here $I\approx I_1$ drops $I_2$ (up to $0.028$) entirely, which is allowed by the $0.05$ tolerance. A closer value is $I_1+\tfrac12(0.028)\approx0.53$; the exact integral is $0.538$.}
+
+\textbf{Splitting off the singular part.} If $f(x)=(x-c)^\alpha\varphi(x)$ with $-1<\alpha<0$ and $\varphi$ smooth, expand $\varphi$ by Taylor's formula, integrate the singular terms exactly, and treat the smooth remainder numerically.
+
+\textbf{Example.} $I=\int_0^{0.5}\frac{dx}{\sqrt{x(1-x)}}$: $f=x^{-1/2}\varphi(x)$, $\varphi=(1-x)^{-1/2}=1+\frac12x+\frac38x^2+\frac5{16}x^3+\frac{35}{128}x^4+R_4$. Then
+\[
+I=\int_0^{0.5}\Big(x^{-1/2}+\tfrac12x^{1/2}+\tfrac38x^{3/2}+\tfrac5{16}x^{5/2}+\tfrac{35}{128}x^{7/2}\Big)dx+I_1=1.5691585+I_1,
+\]
+\[
+I_1=\int_0^{0.5}\frac{\psi(x)}{\sqrt x}dx,\qquad \psi(x)=\frac1{\sqrt{1-x}}-\Big(1+\tfrac12x+\tfrac38x^2+\tfrac5{16}x^3+\tfrac{35}{128}x^4\Big),\ \psi(0)=0 .
+\]
+$I_1$ is now a regular integral; Simpson with $h=0.05$: $I_1=\frac{0.05}3\times0.098309=0.0016385$. Hence $I=1.5707970$ (exact $\frac\pi2=1.5707963$).
+
+\subsubsection{Infinite Limits: the Truncation Method}
+
+Write $\int_a^\infty f=\int_a^bf+\int_b^\infty f$ with $b$ so large that $\abs{\int_b^\infty f}<\frac\varepsilon2$, and compute $\int_a^bf$ to $\frac\varepsilon2$.
+
+\textbf{Example.} $\int_2^\infty\frac{dx}{1+x^3}$, $\varepsilon=10^{-2}$. Since $\int_b^\infty\frac{dx}{1+x^3}<\int_b^\infty\frac{dx}{x^3}=\frac1{2b^2}$, take $\frac1{2b^2}=\frac{10^{-2}}2$, $b=10$. Simpson on $[2,10]$: $h_1=1$ gives $I_1=\frac13\times0.3477=0.1159$, $h_2=2$ gives $I_2=\frac23\times0.1809=0.1206$; they differ by less than $\frac12\times10^{-2}$, so $\int_2^\infty\frac{dx}{1+x^3}\approx0.12$ (exact $0.1192$).
+\callout{The slides' table prints the second sum as $0.1909$ but use $0.1809$; $\frac23\times0.1809=0.1206$ is the consistent value.}
+
+\subsubsection{Weighted (Gauss-Type) Formulas}
+
+\[
+\int P(x)\varphi(x)\,dx\approx\sum_{k=1}^nA_k^{(n)}\varphi(x_k),
+\]
+with weights $A_k^{(n)}$ independent of $\varphi$ and nodes chosen for maximal precision (exact for polynomials of degree $\le2n-1$).
+
+\textbf{Chebyshev--Hermite} ($P=e^{-x^2}$ on $(-\infty,\infty)$), $R_n=\dfrac{n!\sqrt\pi}{2^n(2n)!}\varphi^{(2n)}(\xi)$:
+\[
+\begin{array}{c|l|l}
+n & x_k & A_k\\ \hline
+3 & \pm1.224745,\ 0 & 0.295409,\ 1.181636\\
+4 & \pm1.650680,\ \pm0.524648 & 0.081313,\ 0.804914\\
+5 & \pm2.020183,\ \pm0.958572,\ 0 & 0.019953,\ 0.393619,\ 0.945309\\
+\end{array}
+\]
+\textbf{Example.} $\int_{-\infty}^\infty e^{-x^2}\cos x\,dx$, $n=5$ (symmetric nodes, even integrand):
+\[
+\approx A_3+2\big(A_4\cos x_4+A_5\cos x_5\big)=0.945309+2(0.393619\times0.574689-0.019953\times0.434413)=1.380390,
+\]
+exact $\sqrt\pi e^{-1/4}=1.3803885$.
+
+\textbf{Chebyshev--Laguerre} ($P=e^{-x}$ on $(0,\infty)$), $R_n=\dfrac{n!\,\Gamma(n+1)}{(2n)!}\varphi^{(2n)}(\xi)$:
+\[
+\begin{array}{c|l|l}
+n & x_k & A_k\\ \hline
+3 & 0.415774,\ 2.294280,\ 6.289945 & 0.711093,\ 0.278518,\ 0.010389\\
+4 & 0.322548,\ 1.745761,\ 4.536620,\ 9.395071 & 0.603154,\ 0.357419,\ 0.038888,\ 0.000539\\
+5 & 0.263560,\ 1.413403,\ 3.596425,\ 7.085810,\ 12.640801 & 0.521756,\ 0.398667,\ 0.075942,\ 0.003612,\ 0.000023\\
+\end{array}
+\]
+
+\subsection{Multiple Integrals}
+
+\subsubsection{Repeated (Double) Integration}
+
+For a rectangle $G:\ a\le x\le b,\ c\le y\le d$:
+\[
+I=\iint_Gf\,dx\,dy=\int_a^bF(x)\,dx,\qquad F(x)=\int_c^df(x,y)\,dy,
+\]
+and apply Simpson in $x$ (with $n$ even, $x_i=a+ih$), each $F_i=F(x_i)$ again by Simpson in $y$:
+\[
+\int_a^bF\,dx\approx\frac h3\big[F_0+F_n+2(F_2+F_4+\cdots+F_{n-2})+4(F_1+F_3+\cdots+F_{n-1})\big].
+\]
+\callout{Suitable only for rectangular domains; the work grows rapidly with the dimension and with the accuracy demanded.}
+
+\textbf{Example.} $I=\int_0^{\pi/2}\!\!\int_0^{\pi/4}\sin(x+y)\,dy\,dx$, $n=4$ in $x$, $n=2$ in $y$:
+\[
+F_i\approx\frac\pi{24}\Big[\sin x_i+4\sin\big(x_i+\tfrac\pi8\big)+\sin\big(x_i+\tfrac\pi4\big)\Big],\quad x_i=\tfrac\pi8i:
+\]
+$F_i=\frac\pi{24}\times(2.2379,\ 4.1350,\ 5.4027,\ 5.8478,\ 5.4027)$, and
+\[
+I\approx\Big(\frac\pi{24}\Big)^2\big[2.2379+5.4027+2(5.4027)+4(4.1350+5.8478)\big]=0.01713473\times58.3772=1.00028
+\]
+(exact: $1$).
+
+\subsubsection{Lyusternik--Ditkin Cubature Formulas}
+
+\textbf{Unit disc} ($M_i$: vertices of a regular hexagon of radius $\sqrt{2/3}$, $\varphi_i=\frac\pi3i$):
+\[
+\iint_Gf\,dx\,dy\approx\pi\Big[\frac14f(0)+\frac18\sum_{i=0}^5f(M_i)\Big].
+\]
+\textbf{Regular hexagon inscribed in the unit circle} ($\rho_i=\frac{\sqrt{14}}5$, $\varphi_i=\frac\pi3i$):
+\[
+\iint_Gf\,dx\,dy\approx\frac{\sqrt3}2\Big[\frac{43}{56}f(0)+\frac{125}{336}\sum_{i=0}^5f(M_i)\Big].
+\]
+\callout{Check: the weights $\frac{43}{56}+6\cdot\frac{125}{336}=3$, so the prefactor times the weights gives the hexagon's area $\frac{3\sqrt3}2$, and $\rho=\frac{\sqrt{14}}5$ makes the formula exact for $x^2+y^2$.}
+\textbf{Square $[-1,1]^2$:}
+\[
+\iint f\approx\frac87f(0,0)+\frac{20}{63}\Big[f\big(\sqrt{\tfrac{14}{15}},0\big)+f\big(-\sqrt{\tfrac{14}{15}},0\big)\Big]+\frac59\sum_{\pm,\pm}f\big(\pm\sqrt{\tfrac13},\pm\sqrt{\tfrac35}\big).
+\]
+These apply (after a change of variables) to any disc, regular hexagon, ellipse or rectangle, and need far fewer evaluations than repeated Simpson for the same accuracy.
+
+\textbf{Example.} $I=\iint_G\sqrt{x^2+y^2}\,dx\,dy$ over $x^2+y^2\le2x$. With $x_1=x-1$, $y_1=y$ the domain is the unit disc and, in polar coordinates, $f=\sqrt{\rho^2+2\rho\cos\varphi+1}$:
+\[
+I\approx\pi\Big[\frac14+\frac18\sum_{i=0}^5\sqrt{\tfrac23+2\sqrt{\tfrac23}\cos\tfrac{\pi i}3+1}\Big]=3.533
+\]
+(exact $\frac{32}9=3.556$).
+
+\subsection{The Monte Carlo Method}
+
+\textbf{First method.} For $I=\int\!\cdots\!\int_Gf\,dx_1\cdots dx_m$ with $G$ in the unit cube, take $N$ random points $M_i$ uniformly distributed in the cube. If $n$ of them fall in $G$,
+\[
+I\approx\frac{V_G}{n}\sum_{i=1}^nf(M_i),\qquad\text{or, with }V_G\approx\frac nN:\quad I\approx\frac1N\sum_{i=1}^nf(M_i).
+\]
+
+\textbf{Example.} $I=\iint_G(x^2+y^2)\,dx\,dy$, $G:\ \frac12\le x\le1,\ 0\le y\le2x-1$ (inside the unit square). Of 20 random points (pairs from a random-number table), only
+\[
+(0.640,0.205),\ (0.870,0.313),\ (0.930,0.428),\ (0.996,0.700)
+\]
+satisfy both conditions ($\varepsilon_1$: $\frac12\le x\le1$; $\varepsilon_2$: $0\le y\le2x-1$; $\varepsilon=\varepsilon_1\varepsilon_2=1$), with $f=0.452,\ 0.855,\ 1.048,\ 1.482$. With $V_G=\frac12\cdot1\cdot\frac12=\frac14$:
+\[
+I\approx\frac14\cdot\frac14(0.452+0.855+1.048+1.482)=\frac{3.837}{16}=0.240,\qquad\text{exact }\frac7{32}=0.21875 .
+\]
+\callout{Low accuracy because $N=20$ is small: the Monte Carlo error decreases only like $1/\sqrt N$, but independently of the dimension $m$ --- which is why it wins for high-dimensional integrals.}
+
+\textbf{Second method (volume counting).} Write $I=B\int\!\cdots\!\int_V dx_1\cdots dx_m\,d\mathfrak y$ with $V$ in the unit $(m+1)$-cube; take $N$ random points $(x_1,\dots,x_m,\mathfrak y)$; if $n$ lie in $V$, $I\approx B\frac nN$.
+
+\textbf{Example (homework).} Volume bounded by $z=2+\sqrt{0.25-(x-0.5)^2-(y-0.5)^2}$, the cylinder $(x-0.5)^2+(y-0.5)^2=0.25$ and $z=0$. Since $0\le z\le2.5$, put $\mathfrak y=\frac z{2.5}$: $I=2.5\iiint_vdx\,dy\,d\mathfrak y$, $v$ bounded by the cylinder, $\mathfrak y=0.8+0.4\sqrt{0.25-(x-0.5)^2-(y-0.5)^2}$ and $\mathfrak y=0$, inside the unit cube. Count the random points in $v$ (exact volume $1.833$).
+
+\subsection{Summary of Quadrature Formulas}
+
+\[
+\begin{array}{lll}
+\textbf{Formula} & \textbf{Composite rule} & \textbf{Error}\\ \hline
+\text{Trapezoidal} & h\big[\frac{y_0+y_n}2+\sum y_i\big] & -\frac{(b-a)h^2}{12}f''\\[4pt]
+\text{Simpson }(n=2m) & \frac h3\big[y_0+y_n+2\sum y_{\text{even}}+4\sum y_{\text{odd}}\big] & -\frac{(b-a)h^4}{180}f^{(4)}\\[4pt]
+\text{Three-eighths }(n=3m) & \frac{3h}8\big[y_0+y_n+2\sum y_{3k}+3\sum\text{rest}\big] & -\frac{(b-a)h^4}{80}f^{(4)}\\[4pt]
+\text{Gauss }(n\text{ points}) & \frac{b-a}2\sum A_if(x_i) & \text{exact to degree }2n-1\\[4pt]
+\text{Runge estimate} & & \frac13\abs{I_n-I_{2n}}\ \text{(trap.)},\ \frac1{15}\abs{I_n-I_{2n}}\ \text{(Simpson)}\\
+\end{array}
+\]
+
+%=================================================
+\section{Ordinary Differential Equations: Initial Value Problems}\label{sec:ode}
+%=================================================
+
+\subsection{Cauchy's Problem}
+
+Augustin-Louis Cauchy (1789--1857).
+
+\textbf{$n$-th order equation.} Find $y=y(x)$ with
+\[
+y^{(n)}=f\big(x,y,y',\dots,y^{(n-1)}\big),\qquad y(x_0)=y_0,\ y'(x_0)=y_0',\ \dots,\ y^{(n-1)}(x_0)=y_0^{(n-1)} .
+\]
+\textbf{System.} Find $y_1,\dots,y_n$ with
+\[
+\frac{dy_k}{dx}=f_k(x,y_1,\dots,y_n),\qquad y_k(x_0)=y_{k0}\quad(k=1,\dots,n).
+\]
+A higher-order equation reduces to such a system with new unknowns:
+\[
+\frac{dy}{dx}=y_1,\quad\frac{dy_1}{dx}=y_2,\quad\dots,\quad\frac{dy_{n-1}}{dx}=f(x,y,y_1,\dots,y_{n-1}).
+\]
+
+Exact solutions are rare, so approximate methods are needed:
+\begin{itemize}
+    \item \textbf{analytic methods} give an approximate \emph{formula} (series, successive approximations);
+    \item \textbf{numerical methods} give a \emph{table} of values (Euler, Runge--Kutta, Adams, Milne).
+\end{itemize}
+
+\subsection{Analytic Methods}
+
+\subsubsection{Successive Differentiation (Taylor Series)}
+
+Expand the solution about $x_0$:
+\[
+y(x)=y(x_0)+\frac{y'(x_0)}{1!}(x-x_0)+\frac{y''(x_0)}{2!}(x-x_0)^2+\cdots+\frac{y^{(n)}(x_0)}{n!}(x-x_0)^n+\cdots
+\]
+The initial conditions give $y^{(k)}(x_0)$ for $k<n$; the equation gives $y^{(n)}(x_0)=f(x_0,y_0,\dots,y_0^{(n-1)})$; differentiating the equation and substituting $x=x_0$ gives $y^{(n+1)}(x_0),y^{(n+2)}(x_0),\dots$
+
+\textbf{Example.} First seven terms for $y''+0.1(y')^2+(1+0.1x)y=0$, $y(0)=1$, $y'(0)=2$.
+\[
+y''=-0.1(y')^2-(1+0.1x)y\ \Rightarrow\ y''(0)=-0.1(4)-1=-1.4 .
+\]
+Differentiating repeatedly:
+\[
+\begin{aligned}
+y'''&=-0.2y'y''-0.1(xy'+y)-y',\\
+y^{(4)}&=-0.2\big(y'y'''+(y'')^2\big)-0.1(xy''+2y')-y'',\\
+y^{(5)}&=-0.2\big(y'y^{(4)}+3y''y'''\big)-0.1(xy'''+3y'')-y''',\\
+y^{(6)}&=-0.2\big(y'y^{(5)}+4y''y^{(4)}+3(y''')^2\big)-0.1(xy^{(4)}+4y''')-y^{(4)},
+\end{aligned}
+\]
+so $y'''(0)=-1.54$, $y^{(4)}(0)=1.224$, $y^{(5)}(0)=0.1768$, $y^{(6)}(0)=-0.7308$, and
+\[
+y(x)\approx1+2x-0.7x^2-0.2567x^3+0.051x^4+0.00147x^5-0.00101x^6 .
+\]
+
+\subsubsection{Indefinite (Undetermined) Coefficients}
+
+Recommended for \emph{linear} equations, e.g.\ $y''+p(x)y'+q(x)y=r(x)$, $y(0)=y_0$, $y'(0)=y_0'$, with $p=\sum p_nx^n$, $q=\sum q_nx^n$, $r=\sum r_nx^n$. Seek $y=\sum c_nx^n$; then $y'=\sum nc_nx^{n-1}$, $y''=\sum n(n-1)c_nx^{n-2}$. Substituting and equating coefficients of equal powers:
+\[
+\begin{aligned}
+x^0:&\ 2c_2+c_1p_0+c_0q_0=r_0,\\
+x^1:&\ 3\cdot2c_3+2c_2p_0+c_1p_1+c_1q_0+c_0q_1=r_1,\\
+x^2:&\ 4\cdot3c_4+3c_3p_0+2c_2p_1+c_1p_2+c_2q_0+c_1q_1+c_0q_2=r_2,\\
+&\ \ \vdots\\
+x^n:&\ (n+2)(n+1)c_{n+2}+L(c_{n+1},\dots,c_0)=r_n,
+\end{aligned}
+\]
+($L$ linear), solved successively from $c_0=y_0$, $c_1=y_0'$. For conditions at $x_0$, substitute $t=x-x_0$ first.
+
+\textbf{Example.} $y''-xy'+y=1-\cos x$, $y(0)=0$, $y'(0)=1$. Here $p=-x$, $q=1$, $r=\frac{x^2}{2!}-\frac{x^4}{4!}+\frac{x^6}{6!}-\cdots$
+\[
+\begin{array}{ll}
+x^0: & c_0+2c_2=0\\
+x^1: & 6c_3=0\\
+x^2: & -c_2+12c_4=\frac12\\
+x^3: & -2c_3+20c_5=0\\
+x^4: & -3c_4+30c_6=-\frac1{24}\\
+x^5: & -4c_5+42c_7=0\\
+x^6: & -5c_6+56c_8=\frac1{720}
+\end{array}
+\]
+With $c_0=0$, $c_1=1$: $c_{2n+1}=0$ ($n\ge1$), $c_2=0$, $c_4=\frac1{24}$, $c_6=\frac1{360}$, $c_8=\frac{11}{40320}$:
+\[
+y(x)\approx x+\frac{x^4}{24}+\frac{x^6}{360}+\frac{11x^8}{40320}.
+\]
+\callout{The slides print the $x^6$ term with a minus sign; from $-3c_4+30c_6=-\frac1{24}$ we get $30c_6=\frac18-\frac1{24}=\frac1{12}$, so $c_6=+\frac1{360}$.}
+
+\subsubsection{Successive Approximations (Picard)}
+
+For $y'=f(x,y)$, $y(x_0)=y_0$:
+\[
+y_n(x)=y_0+\int_{x_0}^xf\big(t,y_{n-1}(t)\big)\,dt .
+\]
+If $f$ satisfies a \textbf{Lipschitz condition} $\abs{f(x,y_1)-f(x,y_2)}\le N\abs{y_1-y_2}$ in $R=\{\abs{x-x_0}\le a,\ \abs{y-y_0}\le b\}$, the iterates converge on $[x_0,x_0+h]$, $h=\min(a,\frac bM)$, $M=\max_R\abs f$, for any initial function, and
+\[
+\varepsilon_n=\abs{y(x)-y_n(x)}\le MN^n\frac{\abs{x-x_0}^{n+1}}{(n+1)!}.
+\]
+
+\textbf{Example.} $y'=x+0.1y^2$, $y(0)=1$, on $[0,0.2]$ to $10^{-5}$. Start from the Taylor polynomial: $y'(0)=0.1$, $y''(0)=1+0.2y_0y_0'=1.02$, so $y_0(x)=1+0.1x+0.51x^2$. Then
+\[
+y_1(x)=1+\int_0^x\big(t+0.1y_0^2\big)dt=1+0.1x+0.51x^2+0.034x^3+0.0025x^4+0.0052x^5,
+\]
+$\max_{[0,0.2]}\abs{y_1-y_0}=0.00028>10^{-5}$. Dropping the last two terms of $y_1$ (together $<10^{-5}$) and iterating again:
+\[
+y_2(x)=1+0.1x+0.51x^2+0.034x^3+0.0042x^4+0.0053x^5,\qquad \abs{y_2-y_1}=\abs{0.0042x^4+0.0053x^5-\cdots}<10^{-5}.
+\]
+So $y(x)\approx1+0.1x+0.51x^2+0.034x^3+0.0042x^4+0.0053x^5$.
+
+\subsection{Euler's Method}
+
+Leonhard Euler (1707--1783). With nodes $x_i=x_0+ih$:
+\[
+\boxed{\,y_{i+1}=y_i+hf(x_i,y_i)\,}\qquad(i=0,1,2,\dots)
+\]
+(follow the tangent line for one step). Error estimate, with $\abs{y''}\le M$, $\abs{\partial f/\partial y}\le N$:
+\[
+\varepsilon_n=\abs{y(x_n)-y_n}\le\frac{hM}{2N}\big[(1+hN)^n-1\big]
+\]
+--- first order, $\mathcal O(h)$.
+
+\textbf{Example.} $y'=y-\frac{2x}y$, $y(0)=1$, $h=0.2$ on $[0,1]$ (exact $y=\sqrt{2x+1}$):
+\[
+\begin{array}{c|c|c|c|c|c|c}
+i & x_i & y_i & 2x_i/y_i & f(x_i,y_i) & \Delta y_i & \text{exact}\\ \hline
+0 & 0 & 1.0000 & 0 & 1.0000 & 0.2000 & 1.0000\\
+1 & 0.2 & 1.2000 & 0.3333 & 0.8667 & 0.1733 & 1.1832\\
+2 & 0.4 & 1.3733 & 0.5825 & 0.7908 & 0.1582 & 1.3416\\
+3 & 0.6 & 1.5315 & 0.7836 & 0.7479 & 0.1496 & 1.4832\\
+4 & 0.8 & 1.6811 & 0.9518 & 0.7293 & 0.1459 & 1.6125\\
+5 & 1.0 & 1.8269 & & & & 1.7321\\
+\end{array}
+\]
+Error of $y_5$: $0.0949$, about $5.5\%$.
+\callout{The slides list row 3 as $0.7846,\ 0.7458,\ 0.1492$ and $y_4=1.6786$, but then $y_5=1.8269$, which follows from the corrected values above.}
+
+\subsection{Modified Euler Methods}
+
+\textbf{First improved method} (midpoint):
+\[
+x_{i+1/2}=x_i+\tfrac h2,\quad y_{i+1/2}=y_i+\tfrac h2f_i,\quad f_{i+1/2}=f(x_{i+1/2},y_{i+1/2}),\qquad y_{i+1}=y_i+hf_{i+1/2}.
+\]
+\textbf{Second improved method} (Euler--Cauchy / Heun):
+\[
+\tilde y_{i+1}=y_i+hf_i,\quad\tilde f_{i+1}=f(x_{i+1},\tilde y_{i+1}),\qquad y_{i+1}=y_i+h\frac{f_i+\tilde f_{i+1}}2 .
+\]
+Both have local error $\mathcal O(h^3)$ per step and global error $\mathcal O(h^2)$. \textbf{Double computation} (steps $h$ and $2h$, results $y_n$ and $y_n^*$) estimates the error:
+\[
+\abs{y_n^*-y(x_n)}\approx\tfrac13\abs{y_n^*-y_n}.
+\]
+
+\textbf{Example} (same equation, $h=0.2$).
+\[
+\begin{array}{c|c|c|c}
+x_i & \text{first improved} & \text{second improved} & \text{exact}\\ \hline
+0 & 1.0000 & 1.0000 & 1.0000\\
+0.2 & 1.1836 & 1.1867 & 1.1832\\
+0.4 & 1.3426 & 1.3484 & 1.3416\\
+0.6 & 1.4850 & 1.4938 & 1.4832\\
+0.8 & 1.6152 & 1.6279 & 1.6125\\
+1.0 & 1.7362 & 1.7542 & 1.7321\\
+\end{array}
+\]
+E.g.\ first method, step 1: $y_{1/2}=1+0.1(1)=1.1$, $f_{1/2}=f(0.1,1.1)=0.9182$, $y_1=1+0.2(0.9182)=1.1836$. Second method: $\tilde y_1=1.2$, $\frac h2\tilde f_1=0.1\big(1.2-\frac{0.4}{1.2}\big)=0.0867$, $y_1=1+0.1+0.0867=1.1867$. Error at $x=1$ drops from $0.095$ (Euler) to about $0.004$ and $0.022$.
+
+\subsection{Euler's Method with Iteration}
+
+Refine each step of the Euler--Cauchy method iteratively:
+\[
+y_{i+1}^{(0)}=y_i+hf(x_i,y_i),\qquad
+y_{i+1}^{(k)}=y_i+\frac h2\Big[f(x_i,y_i)+f\big(x_{i+1},y_{i+1}^{(k-1)}\big)\Big],
+\]
+until two successive iterates agree in the required digits; then $y_{i+1}\approx y_{i+1}^{(k)}$. For small $h$ this converges quickly; if 3--4 iterations do not suffice, reduce $h$.
+
+\textbf{Example.} $y'=x+y$, $y(0)=1$, find $y(0.1)$ to $10^{-4}$ with $h=0.05$:
+\[
+y_1^{(0)}=1.05,\quad y_1^{(1)}=1+0.025(1+1.10)=1.0525,\quad y_1^{(2)}=1+0.025(1+1.1025)=1.05256;\quad y_1=1.0526 .
+\]
+\[
+y_2^{(0)}=1.0526+0.05(1.1026)=1.1077,\quad y_2^{(1)}=1.0526+0.025(1.1026+1.2077)=1.11036,
+\]
+\[
+y_2^{(2)}=1.11042;\qquad y_2=1.1104 .
+\]
+Exact: $y=2e^x-x-1$, $y(0.1)=1.1103$.
+
+\subsection{The Runge--Kutta Method}
+
+Carl Runge (1856--1927), Martin Kutta (1867--1944).
+\[
+\boxed{\,y_{i+1}=y_i+\tfrac16\big(K_1+2K_2+2K_3+K_4\big)\,}
+\]
+\[
+K_1=hf(x_i,y_i),\quad K_2=hf\big(x_i+\tfrac h2,y_i+\tfrac{K_1}2\big),\quad K_3=hf\big(x_i+\tfrac h2,y_i+\tfrac{K_2}2\big),\quad K_4=hf(x_i+h,y_i+K_3).
+\]
+Global error $\mathcal O(h^4)$. Arrange each step in a table:
+\[
+\begin{array}{c|c|c|c}
+x & y & K=hf(x,y) & \Delta y\\ \hline
+x_i & y_i & K_1 & K_1\\
+x_i+\frac h2 & y_i+\frac{K_1}2 & K_2 & 2K_2\\
+x_i+\frac h2 & y_i+\frac{K_2}2 & K_3 & 2K_3\\
+x_i+h & y_i+K_3 & K_4 & K_4\\ \hline
+ & & & \Delta y_i=\frac16\sum\\
+\end{array}
+\]
+\textbf{Step control.} $h$ may change from step to step. A check: the ratio
+\[
+\theta=\Big|\frac{K_2-K_3}{K_1-K_2}\Big|
+\]
+should not exceed a few hundredths; otherwise reduce $h$. Alternatively compare results for $h$ and $2h$ (double computation).
+
+\textbf{Example (slides).} $y'=\frac{\sinh(0.5y+x)}{1.5+0.5y}$ (as printed), $y(0)=0$, on $[0,0.2]$ to $5\times10^{-5}$. Computing $y(0.1)$ with $h=0.1$ gives $0.003432$ and with $h=0.05$ the same $0.003432$, so the step is adequate; then $y(0.2)$ with $h=0.1$ gives $0.014158$ and with $h=0.2$ gives $0.014155$. Hence $y(0.2)=0.014158$ to $5\times10^{-5}$, and the step may be doubled for further work.
+\callout{Recomputing with the right-hand side exactly as printed gives slightly different digits (e.g.\ $y(0.1)\approx0.003372$), and some intermediate values in the slide tables do not match that formula either, so the printed equation is probably garbled. The tables are self-consistent, and the procedure (compare $h$ and $2h$, double $h$ when they agree) is what matters.}
+
+\subsection{Homework (ODE, Part 1)}
+
+\begin{enumerate}
+    \item Successive differentiation: first four terms of $y,z$ for $y'=y\cos x-z\sin x$, $z'=y\sin x+z\cos x$, $y(0)=1$, $z(0)=0$.
+    \item Indefinite coefficients: $y''+(x+2)y=12$ (as printed), $y(0)=5$, $y'(0)=2$.
+    \item Three successive approximations for $y'=x^2+y^2$, $y(0)=0$.
+    \item Euler and both modifications on $[1,1.5]$, $h=0.1$, for $y''+\frac{y'}x+y=0$, $y(1)=0.77$, $y'(1)=-0.44$.
+    \item Runge--Kutta for $y'=x^2+0.25y^2$, $y(0)=-1$, on $[0,0.5]$, $h=0.1$.
+\end{enumerate}
+
+\textbf{Hints (worked here).} (1) With $w=y+iz$ the system is $w'=e^{ix}w$, $w(0)=1$, so $w=\exp\big(-i(e^{ix}-1)\big)$; expanding, $y\approx1+x+\frac{x^2}2+0\cdot x^3$, $z\approx\frac{x^2}2+\frac{x^3}2$ (check: $y'(0)=1$, $z'(0)=0$, $z''(0)=1$). (3) $y_1=\frac{x^3}3$, $y_2=\frac{x^3}3+\frac{x^7}{63}$, $y_3=\frac{x^3}3+\frac{x^7}{63}+\frac{2x^{11}}{2079}+\frac{x^{15}}{59535}$.
+
+\subsection{Adams' Method}
+
+John Couch Adams (1819--1892). A \textbf{multistep} method: it uses several previous values. With $q_k=hy_k'=hf(x_k,y_k)$ and the differences $\Delta q,\Delta^2q,\Delta^3q$ (four starting values $y_0,\dots,y_3$ needed):
+
+\textbf{Extrapolation (predictor):}
+\[
+\Delta y_k=q_k+\frac12\Delta q_{k-1}+\frac5{12}\Delta^2q_{k-2}+\frac38\Delta^3q_{k-3}\qquad(k=3,4,\dots),\qquad y_{k+1}^{\text{pred}}=y_k+\Delta y_k .
+\]
+\textbf{Interpolation (corrector):}
+\[
+\Delta y_k=q_k+\frac12\Delta q_k-\frac1{12}\Delta^2q_{k-1}-\frac1{24}\Delta^3q_{k-2},\qquad y_{k+1}^{\text{corr}}=y_k+\Delta y_k .
+\]
+Both are very accurate, error $\mathcal O(h^4)$. In terms of derivatives:
+\[
+y_{i+1}^{\text{pred}}=y_i+\frac h{24}\big(55y_i'-59y_{i-1}'+37y_{i-2}'-9y_{i-3}'\big),\qquad
+y_{i+1}^{\text{corr}}=y_i+\frac h{24}\big(9y_{i+1}'+19y_i'-5y_{i-1}'+y_{i-2}'\big),
+\]
+where $y_{i+1}'=f(x_{i+1},y_{i+1}^{\text{pred}})$.
+\callout{One new $f$-evaluation per step (two with correction), against four for Runge--Kutta --- that is the point of multistep methods. The price: a starting procedure (Runge--Kutta, series, or Krylov's method below).}
+
+\textbf{Example.} The Runge--Kutta equation above with $h=0.05$ on $[0,0.5]$, starting from the Runge--Kutta values $y_0,\dots,y_3=0,\ 0.000846,\ 0.003432,\ 0.007838$:
+\[
+q:\ 0,\ 0.001702,\ 0.003482,\ 0.005347;\qquad\Delta q:\ 0.001702,\ 0.001780,\ 0.001865;
+\]
+\[
+\Delta^2q:\ 0.000078,\ 0.000085;\qquad\Delta^3q:\ 0.000007 .
+\]
+\[
+\Delta y_3=0.005347+\tfrac12(0.001865)+\tfrac5{12}(0.000085)+\tfrac38(0.000007)=0.006318,\qquad y_4=0.014156 .
+\]
+Then $q_4=hf(0.2,0.014156)=0.007306$, new differences $\Delta q_3=0.001959$, $\Delta^2q_2=0.000094$, $\Delta^3q_1=0.000009$, and the corrector gives
+\[
+\Delta y_3=0.005347+\tfrac12(0.001959)-\tfrac1{12}(0.000094)-\tfrac1{24}(0.000009)=0.006318,
+\]
+equal to the predicted value, so the step is kept without further correction. Continuing: $y(0.25)=0.022485$, $y(0.3)=0.032936$, \dots, $y(0.5)=0.098596$.
+
+\subsection{Milne's Method}
+
+Edward Arthur Milne (1896--1950).
+
+\textbf{Predictor} (Milne's first formula):
+\[
+y_i^{\text{pred}}=y_{i-4}+\frac{4h}3\big(2y_{i-3}'-y_{i-2}'+2y_{i-1}'\big).
+\]
+\textbf{Corrector} (Milne's second formula = Simpson's rule), with $y_i'=f(x_i,y_i^{\text{pred}})$:
+\[
+y_i^{\text{corr}}=y_{i-2}+\frac h3\big(y_{i-2}'+4y_{i-1}'+y_i'\big).
+\]
+\textbf{Error estimate:}
+\[
+\varepsilon_i\approx\frac1{29}\abs{y_i^{\text{corr}}-y_i^{\text{pred}}}.
+\]
+If $\varepsilon_i\le\varepsilon$, put $y_i\approx y_i^{\text{corr}}$ and continue; otherwise reduce $h$.
+
+\textbf{Example.} $xy''+y'+xy=0$, $y(0)=1$, $y'(0)=0$, on $[0,1]$ to $3\times10^{-4}$, $h=0.2$. With $xy'=z$ the system is
+\[
+y'=\frac zx,\qquad z'=-xy,\qquad y(0)=1,\ z(0)=0 .
+\]
+Starting values from the series (indefinite coefficients) $y\approx1-\frac{x^2}4+\frac{x^4}{64}$, $z\approx-\frac{x^2}2+\frac{x^4}{16}-\frac{x^6}{384}$:
+\[
+\begin{array}{c|c|c|c|c|c}
+i & x_i & y_i & z_i & y_i' & z_i'\\ \hline
+0 & 0 & 1 & 0 & 0 & 0\\
+1 & 0.2 & 0.9900 & -0.01990 & -0.0995 & -0.1980\\
+2 & 0.4 & 0.9604 & -0.07841 & -0.1960 & -0.3842\\
+3 & 0.6 & 0.9120 & -0.17202 & -0.2867 & -0.5472\\
+\end{array}
+\]
+Predict at $x_4=0.8$: $y_4^{\text{pred}}=1+\frac{0.8}3(2y_1'-y_2'+2y_3')=1-0.1537=0.8463$, $z_4^{\text{pred}}=-0.2950$; then $y_4'=-0.3688$, $z_4'=-0.6770$. Correct: $y_4^{\text{corr}}=0.9604-0.1141=0.8463$, $z_4^{\text{corr}}=-0.0784-0.2167=-0.2951$. The difference is below $10^{-4}$, so $y_4=0.8463$; similarly $y_5=y(1)=0.7652$.
+\callout{The slides print the equation as $xy''+y'+x=0$, but the series $1-\frac{x^2}4+\frac{x^4}{64}$, the system $z'=-xy$ and all the numbers belong to $xy''+y'+xy=0$, whose solution is the Bessel function $J_0(x)$: $J_0(0.8)=0.84629$, $J_0(1)=0.76520$ \checkmark.}
+
+\subsection{Krylov's Method for the ``Initial Interval''}
+
+Aleksei Krylov (1863--1945). Adams and Milne need four starting values. If $f$ is given analytically, they can come from successive approximations, series or Runge--Kutta. If $f$ is \emph{tabular}, use Krylov's successive approach (modified by Milne): iterate with Euler, Adams and Milne formulas on the points $x_{-1},x_0,x_1,\dots$
+
+\textbf{First approach} (Euler): $\Delta y_0^{(1)}=\Delta y_{-1}^{(1)}=q_0=hf(x_0,y_0)$, $y_{\pm1}^{(1)}=y_0\pm q_0$, $q_{\pm1}^{(1)}=hf(x_{\pm1},y_{\pm1}^{(1)})$, differences $\Delta q_0^{(1)},\Delta q_{-1}^{(1)},\Delta^2q_{-1}^{(1)}$.
+
+\textbf{Second approach} (Adams interpolation and Milne correction, differences up to 2nd order):
+\[
+\Delta y_{-1}^{(2)}=q_0-\tfrac12\Delta q_{-1}^{(1)}-\tfrac1{12}\Delta^2q_{-1}^{(1)},\quad
+\Delta y_0^{(2)}=q_0+\tfrac12\Delta q_0^{(1)}-\tfrac1{12}\Delta^2q_{-1}^{(1)},\quad
+\Delta y_1^{(2)}=q_1^{(1)}+\tfrac12\Delta q_0^{(1)}+\tfrac5{12}\Delta^2q_{-1}^{(1)},
+\]
+(check: $\Delta y_{-1}^{(2)}+\Delta y_0^{(2)}=\frac13(q_{-1}^{(1)}+4q_0+q_1^{(1)})$, Simpson), giving $y_{-1}^{(2)},y_1^{(2)},y_2^{(2)}$ and new $q$'s.
+
+\textbf{Third approach} (complete Adams formulas):
+\[
+\Delta y_0^{(3)}=q_0+\tfrac12\Delta q_0^{(2)}-\tfrac1{12}\Delta^2q_{-1}^{(2)}-\tfrac1{24}\Delta^3q_{-1}^{(2)},\quad
+\Delta y_1^{(3)}=q_1^{(2)}+\tfrac12\Delta q_1^{(2)}-\tfrac1{12}\Delta^2q_0^{(2)}-\tfrac1{24}\Delta^3q_{-1}^{(2)},
+\]
+\[
+\Delta y_2^{(3)}=q_2^{(2)}+\tfrac12\Delta q_1^{(2)}+\tfrac5{12}\Delta^2q_0^{(2)}+\tfrac38\Delta^3q_{-1}^{(2)},
+\]
+giving $y_1,y_2,y_3$; then continue with Adams.
+
+\textbf{Example.} $y'=2x+y$, $y(0)=0.1$, $h=0.1$ (exact $y=2.1e^x-2x-2$).
+\begin{itemize}
+    \item First approach: $q_0=0.0100$, $y_{\pm1}^{(1)}=0.1100,\ 0.0900$, $q_1^{(1)}=0.0310$, $q_{-1}^{(1)}=-0.0110$, $\Delta q=0.0210,\ 0.0210$, $\Delta^2q=0$.
+    \item Second approach: $\Delta y_{-1}^{(2)}=-0.0005$, $\Delta y_0^{(2)}=0.0205$, $\Delta y_1^{(2)}=0.0425$; $y_1^{(2)}=0.1205$, $y_2^{(2)}=0.1630$.
+    \item Third approach: $\Delta y_0^{(3)}=0.0208$, $\Delta y_1^{(3)}=0.0440$, $\Delta y_2^{(3)}=0.0695$; $y_1=0.1208$, $y_2=0.1648$, $y_3=0.2343$.
+    \item Adams: corrected $y_3=0.2345$, then $y_4=0.2345+0.0980=0.3325$.
+\end{itemize}
+Exact: $0.1209,\ 0.1649,\ 0.2347,\ 0.3328$.
+
+\textbf{Homework.} Solve $xy''+y'+xy=0$, $y(0)=1$, $y'(0)=0$ on $[0,1]$, $h=0.2$, by Milne's method, finding the initial interval with Krylov's method instead of a power series.
+
+\subsection{Summary of IVP Methods}
+
+\[
+\begin{array}{llll}
+\textbf{Method} & \textbf{Formula} & \textbf{Global error} & f\textbf{-evals/step}\\ \hline
+\text{Euler} & y_{i+1}=y_i+hf_i & \mathcal O(h) & 1\\
+\text{Improved Euler (midpoint, Heun)} & \text{two-stage} & \mathcal O(h^2) & 2\\
+\text{Runge--Kutta} & \frac16(K_1+2K_2+2K_3+K_4) & \mathcal O(h^4) & 4\\
+\text{Adams (pred.\ + corr.)} & \frac h{24}(55,-59,37,-9)\ /\ (9,19,-5,1) & \mathcal O(h^4) & 1\text{--}2\\
+\text{Milne} & \text{pred.\ }\frac{4h}3(2,-1,2),\ \text{corr.\ Simpson} & \mathcal O(h^4) & 1\text{--}2\\
+\end{array}
+\]
+
+%=================================================
+\section{Boundary Value Problems for ODEs}\label{sec:bvp}
+%=================================================
+
+\subsection{Statement of the Problem}
+
+For a second-order equation $F(x,y,y',y'')=0$, a \textbf{two-point boundary value problem} asks for $y(x)$ satisfying the equation inside $[a,b]$ and boundary conditions at both ends:
+\[
+\varphi_1\big(y(a),y'(a)\big)=0,\qquad\varphi_2\big(y(b),y'(b)\big)=0 .
+\]
+\textbf{Linear BVP:}
+\[
+y''+p(x)y'+q(x)y=f(x),\qquad
+\begin{cases}\alpha_0y(a)+\alpha_1y'(a)=A,\\ \beta_0y(b)+\beta_1y'(b)=B,\end{cases}
+\]
+with $p,q,f$ continuous on $[a,b]$ and $\abs{\alpha_0}+\abs{\alpha_1}\ne0$, $\abs{\beta_0}+\abs{\beta_1}\ne0$. If $A=B=0$ the boundary conditions are \textbf{homogeneous}.
+
+Methods fall into two groups: \textbf{difference methods} (finite differences, the ``passage'' method) and \textbf{analytical methods} (Galerkin, collocation).
+\callout{Unlike an IVP, we cannot march from one end: information comes from both ends at once, so we get a \emph{system} of equations for all unknowns together.}
+
+\subsection{Finite Differences for Linear Equations}
+
+On $x_i=a+ih$, $h=\frac{b-a}n$, replace
+\[
+y_i'\approx\frac{y_{i+1}-y_{i-1}}{2h},\qquad y_i''\approx\frac{y_{i+1}-2y_i+y_{i-1}}{h^2}
+\]
+(Section~\ref{sec:diff}), giving the system
+\[
+\frac{y_{i+1}-2y_i+y_{i-1}}{h^2}+p_i\frac{y_{i+1}-y_{i-1}}{2h}+q_iy_i=f_i\quad(i=1,\dots,n-1),
+\qquad
+\begin{cases}\alpha_0y_0+\alpha_1\frac{y_1-y_0}h=A,\\ \beta_0y_n+\beta_1\frac{y_n-y_{n-1}}h=B.\end{cases}
+\]
+This is a \textbf{tridiagonal} linear system. For $y(a)=A$, $y(b)=B$ ($\alpha_1=\beta_1=0$), $p\equiv0$ and $q\le0$:
+\[
+\abs{y_i-y(x_i)}\le\frac{h^2M_4}{96}(b-a)^2,\qquad M_4=\max\abs{y^{(4)}}.
+\]
+
+\textbf{Example.} $x^2y''+xy'=1$, $y(1)=0$, $y(1.4)=\frac12\ln^21.4=0.0566$.
+\[
+x_i^2\frac{y_{i+1}-2y_i+y_{i-1}}{h^2}+x_i\frac{y_{i+1}-y_{i-1}}{2h}=1
+\ \Longrightarrow\
+y_{i-1}(2x_i^2-hx_i)-4x_i^2y_i+y_{i+1}(2x_i^2+hx_i)=2h^2 .
+\]
+With $h=0.1$, interior points $1.1,1.2,1.3$:
+\[
+\begin{aligned}
+2.31y_0-4.84y_1+2.53y_2&=0.02\\
+2.76y_1-5.76y_2+3.00y_3&=0.02\\
+3.25y_2-6.76y_3+3.51y_4&=0.02
+\end{aligned}
+\qquad y_0=0,\ y_4=0.0566,
+\]
+so $y_1=0.0046$, $y_2=0.0167$, $y_3=0.0344$; exact ($y=\frac12\ln^2x$): $0.0045,\ 0.0166,\ 0.0344$.
+
+\subsection{The ``Passage'' (Sweep) Method}
+
+An efficient elimination for the tridiagonal system (the Thomas algorithm). Use central differences for the equation and, at $x=b$, for the boundary condition (with a fictitious point $y_{n+1}$):
+\[
+\frac{y_{i+1}-2y_i+y_{i-1}}{h^2}+p_i\frac{y_{i+1}-y_{i-1}}{2h}+q_iy_i=f_i\ (i=1,\dots,n),\qquad
+\alpha_0y_0+\alpha_1\frac{y_1-y_0}h=A,\quad\beta_0y_n+\beta_1\frac{y_{n+1}-y_{n-1}}{2h}=B .
+\]
+
+\textbf{Direct procedure.} Write the equations as
+\[
+y_{i+1}+m_iy_i+k_iy_{i-1}=\frac{2f_ih^2}{2+hp_i}=\varphi_i,\qquad m_i=\frac{2q_ih^2-4}{2+hp_i},\quad k_i=\frac{2-hp_i}{2+hp_i}.
+\]
+Compute
+\[
+c_1=\frac{\alpha_1-\alpha_0h}{m_1(\alpha_1-\alpha_0h)+k_1\alpha_1},\qquad d_1=\varphi_1+k_1\frac{Ah}{\alpha_1-\alpha_0h},
+\]
+\[
+c_i=\frac1{m_i-k_ic_{i-1}},\qquad d_i=\varphi_i-k_ic_{i-1}d_{i-1}\qquad(i=2,\dots,n).
+\]
+
+\textbf{Reverse procedure.} From $y_n=c_n(d_n-y_{n+1})$, $y_{n-1}=c_{n-1}(d_{n-1}-y_n)$ and the last boundary condition:
+\[
+y_n=\frac{2Bh-\beta_1(d_n-c_{n-1}d_{n-1})}{2\beta_0h+\beta_1\big(c_{n-1}-\frac1{c_n}\big)},\qquad
+y_i=c_i(d_i-y_{i+1})\ (i=n-1,\dots,1),\qquad y_0=\frac{\alpha_1y_1-Ah}{\alpha_1-\alpha_0h}.
+\]
+\callout{Cost $\mathcal O(n)$ instead of $\mathcal O(n^3)$ for general Gauss. The slides write the $A$-term of $d_1$ without the factor $h$; it is irrelevant in the example below because $A=0$.}
+
+\textbf{Example.} $y''-2xy'-2y=-4x$, $y(0)-y'(0)=0$, $2y(1)-y'(1)=1$, $h=0.1$ ($\alpha_0=1$, $\alpha_1=-1$, $\beta_0=2$, $\beta_1=-1$, $A=0$, $B=1$). The difference equations become
+\[
+y_{i+1}-\frac{2+2h^2}{1-x_ih}y_i+\frac{1+x_ih}{1-x_ih}y_{i-1}=-\frac{4h^2}{1-x_ih}x_i,
+\]
+so $m_i=-\frac{2+2h^2}{1-hx_i}$, $k_i=\frac{1+hx_i}{1-hx_i}$, $\varphi_i=-\frac{4h^2x_i}{1-hx_i}$. Then
+\[
+c_1=\frac{-1.1}{-2.040\times(-1.1)-1.020}=-0.899,\quad d_1=-0.004;
+\]
+\[
+c_2=\frac1{-2.061+1.041\times0.899}=-0.889,\quad d_2=-0.012,\ \dots
+\]
+\[
+\begin{array}{c|c|r|r|r|r|r|r|r}
+i & x_i & m_i & k_i & \varphi_i & c_i & d_i & y_i & y(x_i)\\ \hline
+0 & 0.0 & & & & & & 1.024 & 1.000\\
+1 & 0.1 & -2.040 & 1.020 & -0.004 & -0.899 & -0.004 & 1.126 & 1.110\\
+2 & 0.2 & -2.061 & 1.041 & -0.008 & -0.888 & -0.012 & 1.249 & 1.241\\
+3 & 0.3 & -2.082 & 1.062 & -0.012 & -0.878 & -0.024 & 1.395 & 1.394\\
+4 & 0.4 & -2.104 & 1.083 & -0.017 & -0.867 & -0.039 & 1.566 & 1.574\\
+5 & 0.5 & -2.126 & 1.105 & -0.021 & -0.856 & -0.059 & 1.767 & 1.784\\
+6 & 0.6 & -2.149 & 1.128 & -0.026 & -0.845 & -0.082 & 2.006 & 2.033\\
+7 & 0.7 & -2.172 & 1.151 & -0.030 & -0.833 & -0.110 & 2.292 & 2.332\\
+8 & 0.8 & -2.196 & 1.174 & -0.035 & -0.821 & -0.142 & 2.640 & 2.696\\
+9 & 0.9 & -2.220 & 1.198 & -0.040 & -0.809 & -0.180 & 3.071 & 3.148\\
+10 & 1.0 & -2.244 & 1.222 & -0.044 & -0.797 & -0.222 & 3.616 & 3.718\\
+\end{array}
+\]
+Reverse: $y_{10}=\dfrac{0.2-0.22203-0.80918\times0.17956}{0.4+0.80918-\frac1{0.79653}}=3.616$, $y_9=c_9(d_9-y_{10})=-0.80918(-0.17956-3.61598)=3.071$, \dots, $y_0=\frac{-1.126}{-1.1}=1.024$. The exact solution is $y=x+e^{x^2}$.
+\callout{Checked by solving the full difference system directly: the $y_i$ column above is reproduced exactly. The remaining error (about $0.1$ at $x=1$) is the $\mathcal O(h^2)$ discretisation error, made worse by the one-sided difference used at $x=0$.}
+
+\subsection{Finite Differences for Nonlinear Equations}
+
+For $y''=f(x,y,y')$ with linear conditions $\alpha_0y(a)-\alpha_1y'(a)=A$, $\beta_0y(b)+\beta_1y'(b)=B$, the difference system
+\[
+\frac{y_{i+1}-2y_i+y_{i-1}}{h^2}=f\Big(x_i,y_i,\frac{y_{i+1}-y_{i-1}}{2h}\Big),\qquad
+\Gamma_0[y]=\alpha_0y_0-\alpha_1\frac{y_1-y_0}h=A,\quad\Gamma_n[y]=\beta_0y_n+\beta_1\frac{y_n-y_{n-1}}h=B
+\]
+is nonlinear. Solve it by \textbf{iteration}: evaluate the right-hand side with the previous approximation,
+\[
+\frac{y_{i+1}^{(r+1)}-2y_i^{(r+1)}+y_{i-1}^{(r+1)}}{h^2}=f_i^{(r)}=f\Big(x_i,y_i^{(r)},\frac{y_{i+1}^{(r)}-y_{i-1}^{(r)}}{2h}\Big),\qquad\Gamma_0[y^{(r+1)}]=A,\ \Gamma_n[y^{(r+1)}]=B,
+\]
+a \emph{linear} problem at each step, solved explicitly with a discrete Green's function:
+\[
+y_i^{(r+1)}=\frac1{h\Delta}\Big[A\beta_0(b-a)+A\beta_1+\alpha_1B+i\big(\alpha_0B-A\beta_0\big)h\Big]+h^2\sum_{k=1}^{n-1}g_{ik}f_k^{(r)},
+\]
+\[
+\Delta=\frac1h\big[\alpha_0\beta_0(b-a)+\alpha_0\beta_1+\alpha_1\beta_0\big],\qquad
+g_{ik}=\begin{cases}\frac1\Delta\big(i\alpha_0+\frac{\alpha_1}h\big)\big(k\beta_0-\beta_0n-\frac{\beta_1}h\big),&i\le k,\\[4pt]\frac1\Delta\big(k\alpha_0+\frac{\alpha_1}h\big)\big(i\beta_0-\beta_0n-\frac{\beta_1}h\big),&i>k.\end{cases}
+\]
+
+\textbf{Example.} $y''=2+y^2$, $y(0)=y(1)=0$, to $0.5\times10^{-3}$; $n=10$, $h=0.1$, $\alpha_0=\beta_0=1$, $\alpha_1=\beta_1=0$, $A=B=0$. Then $\Delta=10$ and
+\[
+y_i^{(r+1)}=h^2\sum_{k=1}^9g_{ik}f_k^{(r)},\qquad g_{ik}=\begin{cases}0.1\,i(k-10),&i\le k,\\0.1\,k(i-10),&i>k\end{cases}
+\]
+(e.g.\ $g_{1k}=-0.9,-0.8,\dots,-0.1$; $g_{2k}=-0.8,-1.6,-1.4,\dots,-0.2$; symmetric). Initial approximation: $y^{(0)}=x(x-1)$, the solution of $y''=2$ with the same boundary conditions; $f_k^{(0)}=2+[y_k^{(0)}]^2$.
+\[
+\begin{array}{c|ccccccccc}
+x_k & 0.1 & 0.2 & 0.3 & 0.4 & 0.5 & 0.6 & 0.7 & 0.8 & 0.9\\ \hline
+y_k^{(0)} & -0.09 & -0.16 & -0.21 & -0.24 & -0.25 & -0.24 & -0.21 & -0.16 & -0.09\\
+f_k^{(0)} & 2.0081 & 2.0256 & 2.0441 & 2.0576 & 2.0625 & 2.0576 & 2.0441 & 2.0256 & 2.0081\\
+y_k^{(1)} & -0.0917 & -0.1633 & -0.2146 & -0.2455 & -0.2558 & -0.2455 & -0.2146 & -0.1633 & -0.0917\\
+f_k^{(1)} & 2.0084 & 2.0267 & 2.0460 & 2.0603 & 2.0654 & 2.0603 & 2.0460 & 2.0267 & 2.0084\\
+y_k^{(2)} & -0.0917 & -0.1634 & -0.2148 & -0.2457 & -0.2560 & -0.2457 & -0.2148 & -0.1634 & -0.0917\\
+\end{array}
+\]
+$y^{(1)}$ and $y^{(2)}$ differ by at most $2\times10^{-4}<0.5\times10^{-3}$, so $y_k\approx y_k^{(2)}$.
+\callout{The Green's-function formula is just the explicit inverse of the tridiagonal matrix for $y''$ with these boundary conditions; in practice one can equally solve each linear step by the sweep method.}
+
+\subsection{Galerkin's Method}
+
+Boris Galerkin (1871--1945). Write
+\[
+L[y]=y''+p(x)y'+q(x)y,\qquad\Gamma_a[y]=\alpha_0y(a)+\alpha_1y'(a),\qquad\Gamma_b[y]=\beta_0y(b)+\beta_1y'(b),
+\]
+and take basis functions $u_0,u_1,\dots,u_n$ on $[a,b]$ that are
+\begin{itemize}
+    \item \textbf{orthogonal}: $\int_a^bu_iu_j\,dx=0$ ($i\ne j$), $\int_a^bu_i^2\,dx\ne0$;
+    \item \textbf{complete}: no nonzero function is orthogonal to all $u_i$;
+    \item $u_0$ satisfies the non-homogeneous conditions $\Gamma_a[u_0]=A$, $\Gamma_b[u_0]=B$, and $u_1,\dots,u_n$ the homogeneous ones $\Gamma_a[u_i]=\Gamma_b[u_i]=0$.
+\end{itemize}
+Seek
+\[
+y(x)=u_0(x)+\sum_{i=1}^nc_iu_i(x),
+\]
+which satisfies the boundary conditions for any $c_i$. The \textbf{residual}
+\[
+R(x,c_1,\dots,c_n)=L[y]-f(x)=L[u_0]-f(x)+\sum_{i=1}^nc_iL[u_i]
+\]
+(using linearity of $L$) vanishes for the exact solution. \textbf{Galerkin's idea:} make $R$ orthogonal to every basis function:
+\[
+\int_a^bu_k(x)R(x,c_1,\dots,c_n)\,dx=0,\qquad k=1,\dots,n .
+\]
+Since the basis is complete, $R\to0$ as $n$ grows. Expanding:
+\[
+\sum_{i=1}^nc_i\int_a^bu_kL[u_i]\,dx=\int_a^bu_k\big(f-L[u_0]\big)dx,
+\]
+i.e.\ the linear system $\sum_i\alpha_{ki}c_i=\beta_k$, $A\mathbf c=\mathbf B$, with
+\[
+\alpha_{ki}=\int_a^bu_kL[u_i]\,dx,\qquad\beta_k=\int_a^bu_k\big(f-L[u_0]\big)dx,
+\]
+solved e.g.\ by Gaussian elimination (Section~\ref{sec:linear}).
+
+\textbf{Example.} $y''-y'\cos x+y\sin x=\sin x$, $y(-\pi)=y(\pi)=2$. Basis:
+\[
+u_0=2,\quad u_1=\sin x,\quad u_2=\cos x+1,\quad u_3=\sin2x,\quad u_4=\cos2x-1
+\]
+($u_0$ satisfies the conditions, the others vanish at $\pm\pi$). Then
+\[
+L[u_0]=2\sin x,\qquad f-L[u_0]=-\sin x,\qquad L[u_1]=-\sin x-\cos2x,\qquad L[u_2]=\sin x-\cos x+\sin2x,
+\]
+\[
+L[u_3]=-\tfrac12\cos x-4\sin2x-\tfrac32\cos3x,\qquad L[u_4]=-\tfrac12\sin x-4\cos2x+\tfrac32\sin3x,
+\]
+and the integrals over $[-\pi,\pi]$ give
+\[
+\beta_1=-\int\sin^2x\,dx=-\pi,\ \beta_2=\beta_3=\beta_4=0;\qquad
+\begin{aligned}
+&\alpha_{11}=-\pi,\ \alpha_{12}=\pi,\ \alpha_{13}=0,\ \alpha_{14}=-\tfrac\pi2,\\
+&\alpha_{21}=0,\ \alpha_{22}=-\pi,\ \alpha_{23}=-\tfrac\pi2,\ \alpha_{24}=0,\\
+&\alpha_{31}=0,\ \alpha_{32}=\pi,\ \alpha_{33}=-4\pi,\ \alpha_{34}=0,\\
+&\alpha_{41}=-\pi,\ \alpha_{42}=0,\ \alpha_{43}=0,\ \alpha_{44}=-4\pi .
+\end{aligned}
+\]
+Dividing by $-\pi$:
+\[
+c_1-c_2+0.5c_4=1,\quad c_2+0.5c_3=0,\quad c_2-4c_3=0,\quad c_1+4c_4=0
+\ \Longrightarrow\ c_1=\tfrac87,\ c_2=c_3=0,\ c_4=-\tfrac27 .
+\]
+\[
+y\approx2+\frac87\sin x-\frac27(\cos2x-1)=2+\frac87\sin x+\frac47\sin^2x .
+\]
+\[
+\begin{array}{c|ccc}
+x & -\frac\pi2 & 0 & \frac\pi2\\ \hline
+\text{Galerkin} & 1.429 & 2 & 3.714\\
+\text{exact} & 1.368 & 2 & 3.718\\
+\end{array}
+\]
+\callout{The exact solution is $y=e^{\sin x}+1$ (the slide text shows it garbled as ``$\sin x+1$''); indeed $e^{-1}+1=1.368$ and $e+1=3.718$. Expanding $e^{\sin x}\approx1+\sin x+\frac12\sin^2x$ shows why the approximation is so close.}
+
+\subsection{The Collocation Method}
+
+Again $y=u_0+\sum_{i=1}^nc_iu_i$ with linearly independent $u_i$ satisfying the boundary conditions, but now require the residual to \textbf{vanish at $n$ points} $x_1,\dots,x_n\in[a,b]$ (the \textbf{collocation points}):
+\[
+R(x_j,c_1,\dots,c_n)=L[u_0](x_j)-f(x_j)+\sum_{i=1}^nc_iL[u_i](x_j)=0,\qquad j=1,\dots,n .
+\]
+No integrals are needed. The method also works for nonlinear $y''=f(x,y,y')$ with linear boundary conditions: $R(x)=y''-f(x,y,y')$, and the system for $c_i$ becomes nonlinear.
+
+\textbf{Example.} $y''+(1+x^2)y+1=0$, $y(-1)=y(1)=0$. The problem is invariant under $x\to-x$, so the solution is even; take $u_0=0$, $u_1=1-x^2$, $u_2=x^2(1-x^2)$, both vanishing at $\pm1$:
+\[
+y=c_1(1-x^2)+c_2x^2(1-x^2),\qquad\text{collocation points }x_0=0,\ x_1=\tfrac12 .
+\]
+\[
+R(x)=-2c_1+c_2(2-12x^2)+(1+x^2)\big[c_1(1-x^2)+c_2(x^2-x^4)\big]+1=1-c_1(1+x^4)+c_2(2-11x^2-x^6).
+\]
+\[
+R(0)=1-c_1+2c_2=0,\qquad R(\tfrac12)=1-\tfrac{17}{16}c_1-\tfrac{49}{64}c_2=0
+\ \Longrightarrow\ c_1=0.957,\ c_2=-0.022 .
+\]
+\[
+y\approx0.957(1-x^2)-0.022x^2(1-x^2).
+\]
+\callout{Galerkin = residual orthogonal to the basis (a weighted-average condition); collocation = residual zero at chosen points (cheaper, no integrals). Both are ``weighted residual'' methods, the ancestors of the finite element method.}
+
+\subsection{Summary of BVP Methods}
+
+\[
+\begin{array}{lll}
+\textbf{Method} & \textbf{Idea} & \textbf{Result}\\ \hline
+\text{Finite differences} & \text{replace }y',y''\text{ by central differences} & \text{tridiagonal system; error }\mathcal O(h^2)\\
+\text{Passage (sweep)} & \text{forward elimination }c_i,d_i\text{, back substitution} & \mathcal O(n)\text{ solve of that system}\\
+\text{Nonlinear FD} & \text{iterate: linear problem with }f^{(r)} & y^{(r+1)}=h^2Gf^{(r)}\\
+\text{Galerkin} & \int u_kR\,dx=0 & \text{analytic approximation}\\
+\text{Collocation} & R(x_j)=0 & \text{analytic approximation, no integrals}\\
+\end{array}
+\]
+
+%=================================================
+\section{PDEs and Integral Equations}\label{sec:pde}
+%=================================================
+
+\subsection{The Net (Grid) Method}
+
+Replace derivatives by finite-difference relations on a grid. For a domain $G$ with boundary $\Gamma$ in the $xy$-plane, draw the lines
+\[
+x=x_0+ih,\qquad y=y_0+kl\qquad(i,k=0,\pm1,\pm2,\dots);
+\]
+their intersections are the \textbf{mesh points}. Two mesh points are \textbf{neighbours} if they are $h$ apart in $x$ or $l$ apart in $y$. A point whose four neighbours all belong to the chosen set is an \textbf{interior point}; the others are \textbf{boundary points}.
+
+At interior points ($u_{ik}=u(x_0+ih,y_0+kl)$):
+\[
+\Big(\frac{\partial u}{\partial x}\Big)_{ik}\approx\frac{u_{i+1,k}-u_{i-1,k}}{2h},\qquad
+\Big(\frac{\partial u}{\partial y}\Big)_{ik}\approx\frac{u_{i,k+1}-u_{i,k-1}}{2l};
+\]
+at boundary points the less accurate one-sided forms $\frac{u_{i+1,k}-u_{ik}}{h}$, $\frac{u_{i,k+1}-u_{ik}}{l}$; and
+\[
+\Big(\frac{\partial^2u}{\partial x^2}\Big)_{ik}\approx\frac{u_{i+1,k}-2u_{ik}+u_{i-1,k}}{h^2},\qquad
+\Big(\frac{\partial^2u}{\partial y^2}\Big)_{ik}\approx\frac{u_{i,k+1}-2u_{ik}+u_{i,k-1}}{l^2}.
+\]
+
+\subsection{Elliptic Equations: Dirichlet's Problem}
+
+\subsubsection{The Difference Equations}
+
+\textbf{Dirichlet problem for Poisson's equation:} find $u$ with
+\[
+\Delta u=\frac{\partial^2u}{\partial x^2}+\frac{\partial^2u}{\partial y^2}=f(x,y)\ \text{in }G,\qquad u|_\Gamma=\varphi(x,y).
+\]
+At each interior mesh point:
+\[
+\frac{u_{i+1,k}-2u_{ik}+u_{i-1,k}}{h^2}+\frac{u_{i,k+1}-2u_{ik}+u_{i,k-1}}{l^2}=f_{ik}.
+\]
+With the boundary values this is a linear system. For a rectangle and $l=h$:
+\[
+u_{i+1,k}+u_{i-1,k}+u_{i,k+1}+u_{i,k-1}-4u_{ik}=h^2f_{ik},
+\]
+and for \textbf{Laplace's equation} ($f=0$), the five-point ``cross'':
+\[
+\boxed{\,u_{ik}=\tfrac14\big(u_{i+1,k}+u_{i-1,k}+u_{i,k+1}+u_{i,k-1}\big)\,}
+\]
+--- each value is the mean of its four neighbours (discrete mean value property). The \textbf{diagonal scheme} (Fig.\ I: the four corner neighbours at distance $h\sqrt2$) is sometimes more convenient:
+\[
+u_{ik}=\tfrac14\big(u_{i-1,k-1}+u_{i+1,k-1}+u_{i-1,k+1}+u_{i+1,k+1}\big),\qquad
+\text{Poisson: }\ \ldots-\frac{h^2}2f_{ik}.
+\]
+
+\subsubsection{Error}
+
+The truncation error of the five-point Laplace equation satisfies
+\[
+\abs{R_{ik}}\le\frac{h^2}6M_4,\qquad M_4=\max_G\Big\{\Big|\frac{\partial^4u}{\partial x^4}\Big|,\Big|\frac{\partial^4u}{\partial y^4}\Big|\Big\}.
+\]
+The total error comes from: (1) replacing the PDE by a difference equation; (2) approximating the boundary conditions; (3) solving the difference system approximately (iteratively).
+
+\subsubsection{Example: Heat in a Square Plate}
+
+Steady temperature in the unit square: $u=10000$ on the top side (with $5000$ at the top corners), $u=0$ on the other three sides. With $h=\frac14$ there are nine interior points; by symmetry $u_{11}=u_{31}$, $u_{12}=u_{32}$, $u_{13}=u_{33}$, leaving six equations:
+\[
+\begin{aligned}
+u_{21}+u_{12}-4u_{11}&=0, & 2u_{11}+u_{22}-4u_{21}&=0,\\
+u_{22}+u_{11}+u_{13}-4u_{12}&=0, & 2u_{12}+u_{21}+u_{23}-4u_{22}&=0,\\
+u_{23}+u_{12}-4u_{13}&=-10000, & 2u_{13}+u_{22}-4u_{23}&=-10000 .
+\end{aligned}
+\]
+Gaussian elimination gives
+\[
+u_{11}=714,\quad u_{21}=982,\quad u_{12}=1875,\quad u_{22}=2500,\quad u_{13}=4286,\quad u_{23}=5268 .
+\]
+
+\subsubsection{Iterative Solution: Liebmann (Gauss--Seidel) Method}
+
+For large nets, iterate (Section~\ref{sec:iterative}):
+\[
+u_{ij}^{(k+1)}=\tfrac14\Big(u_{i+1,j}^{(k)}+u_{i-1,j}^{(k+1)}+u_{i,j+1}^{(k)}+u_{i,j-1}^{(k+1)}\Big)
+\]
+(newest values used at once). The system is diagonally dominant, so it converges. Initial approximations: interpolate from the boundary values, or solve on a \textbf{coarser net} ($2h$) by elimination and interpolate. Runge-type error estimate:
+\[
+\varepsilon_h\approx\frac{u_h-u_{2h}}3 .
+\]
+
+\textbf{Example.} Laplace in a square, $h=\frac16$, boundary values $0,10,20,30,20,10,0$ on top and bottom, $20,40,60,40,20$ on the sides.
+\begin{enumerate}
+    \item Coarse net $h=\frac13$: by symmetry all four interior values equal $a$, and $40+a+20+a-4a=0$ gives $a=30$; so $u_{22}^{(0)}=u_{42}^{(0)}=u_{24}^{(0)}=u_{44}^{(0)}=30$.
+    \item Fill the fine net by averaging, e.g.\ $u_{11}^{(0)}=\frac14(0+20+40+30)=22.5$, $u_{31}^{(0)}=\frac14(20+20+30+30)=25$, $u_{21}^{(0)}=\frac14(20+30+22.5+25)=24.4$, \dots
+    \item Liebmann sweeps on a quarter of the square (symmetry), e.g.\ $u_{11}^{(1)}=\frac14(10+u_{12}^{(0)}+20+u_{21}^{(0)})=22.3$, $u_{21}^{(1)}=\frac14(22.3+25+20+30)=24.3$, until two sweeps differ by at most $0.1$.
+\end{enumerate}
+Converged quarter (rows $j=1,2,3$ from the bottom, columns $i=1,2,3$):
+\[
+\begin{array}{c|ccc}
+ & i=1 & 2 & 3\\ \hline
+j=3 & 39.8 & 32.8 & 31.3\\
+j=2 & 33.1 & 30.2 & 29.9\\
+j=1 & 22.0 & 24.9 & 27.4\\
+\end{array}
+\]
+
+\subsubsection{Curvilinear Boundaries}
+
+If $\Gamma$ is curved, the simplest choice is to transfer values from the nearest boundary point to the nearest mesh point. Better: linear interpolation along the grid line. If the mesh point $A_h$ lies at distance $\delta_1$ from the boundary point $A$ (beyond the boundary) and $B$ is the next mesh point inward,
+\[
+u(A_h)\approx\frac{\delta_1u(B)+hu(A)}{\delta_1+h},\qquad
+\text{or, for a point }C_h\text{ inside: }\ u(C_h)\approx\frac{\delta_2u(D)-hu(C)}{\delta_2-h}.
+\]
+In Liebmann's process the boundary values are updated each sweep:
+\[
+u_{A_h}^{(k+1)}=u_A+\frac{u_B^{(k)}-u_A}{\delta_1+h}\delta_1,\qquad u_{C_h}^{(k+1)}=u_C+\frac{u_D^{(k)}-u_C}{\delta_2-h}\delta_2 .
+\]
+
+\textbf{Example.} $\Delta u=0$ in the disc $x^2+y^2\le16$, $u|_\Gamma=x^2y^2$. By symmetry use a quarter.
+\begin{itemize}
+    \item Coarse net $h=2$: the boundary point nearest to $A(4,2)$ is $M(\sqrt{12},2)$, so $u_A\approx u_M=12\cdot4=48$; likewise $u_{A'}=48$; $u_C=u_{C'}=0$. Interior equations $a=\frac14(4b)$, $b=\frac14(2c+a)$, $c=\frac14(48+48+2b)$ give $a=b=24$, $c=36$.
+    \item Fine net $h=1$: initial values $a=26$, $b=20$, $c=27$, $d=28$, $e=27$, $f=44$ from these and the boundary data ($u_A=15$, $u_B=48$, $u_C=63$). Re-extrapolate the boundary points, e.g.\ $\delta_A=4-\sqrt{15}\approx0.13$: $u_A^{(1)}=15+\frac{e-15}{\delta_A-h}\delta_A\approx13$; $\delta_B=4-\sqrt{12}\approx0.54$: $u_B^{(1)}\approx53$; $u_C^{(1)}=73$.
+    \item Iterate until two sweeps differ by at most $1$. Compare with the exact solution $u=x^2y^2+\frac18\big[256-(x^2+y^2)^2\big]$: e.g.\ at the centre the iterates give $27$ against the exact $32$ (the coarse grid and boundary transfer limit the accuracy).
+\end{itemize}
+
+\subsection{Parabolic Equations: the Heat Equation}
+
+\subsubsection{Explicit and Implicit Schemes}
+
+\textbf{Mixed problem:} $\frac{\partial u}{\partial t}=a^2\frac{\partial^2u}{\partial x^2}$, $u(x,0)=f(x)$ ($0\le x\le s$), $u(0,t)=\varphi(t)$, $u(s,t)=\psi(t)$ --- e.g.\ heat flow in a uniform bar of length $s$. The substitution $\tau=a^2t$ gives $\frac{\partial u}{\partial\tau}=\frac{\partial^2u}{\partial x^2}$, so take $a=1$.
+
+Grid $x_i=ih$, $t_j=jl$, $u_{ij}=u(x_i,t_j)$. With $\frac{\partial^2u}{\partial x^2}\approx\frac{u_{i+1,j}-2u_{ij}+u_{i-1,j}}{h^2}$ and either $\frac{\partial u}{\partial t}\approx\frac{u_{i,j+1}-u_{ij}}{l}$ (forward) or $\frac{u_{ij}-u_{i,j-1}}{l}$ (backward), and $\sigma=\frac l{h^2}$:
+\[
+\textbf{explicit: }\ u_{i,j+1}=(1-2\sigma)u_{ij}+\sigma(u_{i+1,j}+u_{i-1,j}),
+\]
+\[
+\textbf{implicit: }\ (1+2\sigma)u_{ij}-\sigma(u_{i+1,j}+u_{i-1,j})-u_{i,j-1}=0 .
+\]
+The explicit scheme computes each new layer point by point but is \textbf{stable only for $\sigma\le\frac12$}; the implicit one needs a (tridiagonal) solve per layer but is stable for every $\sigma$.
+
+Choose $\sigma$ so that the truncation error is small \emph{and} the scheme is stable. Simplest explicit forms:
+\[
+\sigma=\tfrac12:\ u_{i,j+1}=\frac{u_{i-1,j}+u_{i+1,j}}2;\qquad
+\sigma=\tfrac16:\ u_{i,j+1}=\tfrac16\big(u_{i-1,j}+4u_{ij}+u_{i+1,j}\big).
+\]
+\callout{$\sigma=\frac16$ is special: the leading truncation terms cancel, giving error $\mathcal O(h^4)$ instead of $\mathcal O(h^2)$.}
+
+\textbf{Error estimates} in $0\le t\le T$ ($\bar u$ exact):
+\[
+\sigma=\tfrac12:\ \abs{u-\bar u}\le\frac T3M_1h^2;\qquad
+\sigma=\tfrac16:\ \abs{u-\bar u}\le\frac T{135}M_2h^4;\qquad
+\text{implicit: }\abs{u-\bar u}\le T\Big(\frac l2+\frac{h^2}{12}\Big)M_1,
+\]
+$M_1=\max\{\abs{f^{(4)}},\abs{\varphi''},\abs{\psi''}\}$, $M_2=\max\{\abs{f^{(6)}},\abs{\varphi'''},\abs{\psi'''}\}$.
+
+\textbf{Non-homogeneous equation} $\frac{\partial u}{\partial t}=\frac{\partial^2u}{\partial x^2}+F(x,t)$:
+\[
+u_{i,j+1}=(1-2\sigma)u_{ij}+\sigma(u_{i+1,j}+u_{i-1,j})+lF_{ij},
+\]
+with error bounds $\frac T4\big(M_2+\frac13M_4\big)h^2$ ($\sigma=\frac12$) and $\frac T{72}\big(\frac13M_3+\frac15M_6\big)h^4$ ($\sigma=\frac16$), $M_k$ bounds on $\partial^ku/\partial t^k$ ($k=2,3$) and $\partial^ku/\partial x^k$ ($k=4,6$).
+
+\subsubsection{Example: Explicit Scheme, $\sigma=\frac16$}
+
+$u_t=u_{xx}$, $u(x,0)=\sin\pi x$, $u(0,t)=u(1,t)=0$, $0\le t\le0.01$; $h=0.1$, $l=\sigma h^2=\frac{0.01}6\approx0.0017$. By symmetry fill $0\le x\le0.5$:
+\[
+u_{11}=\tfrac16(0+4\times0.309017+0.587785)=0.303976,\quad u_{21}=\tfrac16(0.309017+4\times0.587785+0.809017)=0.578196,\ \dots
+\]
+\[
+\begin{array}{c|c|cccccc}
+j & t & 0 & 0.1 & 0.2 & 0.3 & 0.4 & 0.5\\ \hline
+0 & 0 & 0 & 0.309017 & 0.587785 & 0.809017 & 0.951057 & 1.000000\\
+1 & 0.0017 & 0 & 0.303976 & 0.578196 & 0.795818 & 0.935541 & 0.983686\\
+2 & 0.0033 & 0 & 0.299017 & 0.568763 & 0.782835 & 0.920278 & 0.967638\\
+3 & 0.0050 & 0 & 0.294138 & 0.559484 & 0.770063 & 0.905264 & 0.951852\\
+4 & 0.0067 & 0 & 0.289339 & 0.550356 & 0.757500 & 0.890495 & 0.936322\\
+5 & 0.0083 & 0 & 0.284619 & 0.541377 & 0.745142 & 0.875967 & 0.921046\\
+6 & 0.0100 & 0 & 0.279976 & 0.532545 & 0.732982 & 0.861676 & 0.906018\\ \hline
+\text{exact} & 0.01 & 0 & 0.279975 & 0.532544 & 0.732984 & 0.861675 & 0.906018\\
+\end{array}
+\]
+Error bound ($M_2=\pi^6$): $\abs{u-\bar u}\le\frac{0.01}{135}\pi^6h^4\approx7\times10^{-6}$; the actual error is below $2\times10^{-6}$. (Exact: $e^{-\pi^2t}\sin\pi x$.)
+
+\subsubsection{The Passage (Sweep) Method for the Implicit Scheme}
+
+In the strip $0\le t\le T$, $0\le x\le a$ with $u(x,0)=f(x)$, $u(0,t)=\varphi(t)$, $u(a,t)=\psi(t)$ and $s=\frac{h^2}l$, the implicit scheme reads
+\[
+u_{i-1,j+1}-(2+s)u_{i,j+1}+u_{i+1,j+1}+su_{ij}=0\quad(i=1,\dots,n-1),\qquad u_{i0}=f(x_i),\ u_{0j}=\varphi(t_j),\ u_{nj}=\psi(t_j).
+\]
+Reduce it to the recurrence $u_{i,j+1}=a_{i,j+1}\big(b_{i,j+1}+u_{i+1,j+1}\big)$:
+\[
+a_{1,j+1}=\frac1{2+s},\quad b_{1,j+1}=\varphi(t_{j+1})+su_{1j};\qquad
+a_{i,j+1}=\frac1{2+s-a_{i-1,j+1}},\quad b_{i,j+1}=a_{i-1,j+1}b_{i-1,j+1}+su_{ij}.
+\]
+\textbf{Direct:} compute all $a_i,b_i$ from the left boundary. \textbf{Reverse:} $u_{n,j+1}=\psi(t_{j+1})$, then $u_{n-1,j+1},\dots,u_{1,j+1}$ from the recurrence. One layer at a time.
+
+\textbf{Example.} $u_t=u_{xx}$, $u(x,0)=4x(1-x)$, $u(0,t)=u(1,t)=0$; $h=0.1$, $l=0.01$, so $s=1$. Layer $t=0.01$:
+\[
+a_{11}=\tfrac13,\ b_{11}=u_{10}=0.36;\quad a_{21}=\frac1{3-a_{11}}=0.375,\ b_{21}=a_{11}b_{11}+u_{20}=0.12+0.64=0.760;\ \dots
+\]
+\[
+\begin{array}{c|ccccccccccc}
+i & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\ \hline
+u_{i0} & 0 & 0.360 & 0.640 & 0.840 & 0.960 & 1.000 & 0.960 & 0.840 & 0.640 & 0.360 & 0\\
+a_{i1} & & 0.333 & 0.375 & 0.381 & 0.382 & 0.382 & 0.382 & 0.382 & 0.382 & 0.382 & \\
+b_{i1} & & 0.360 & 0.760 & 1.125 & 1.389 & 1.530 & 1.544 & 1.430 & 1.186 & 0.813 & \\
+u_{i1} & 0 & 0.310 & 0.572 & 0.764 & 0.882 & 0.921 & 0.881 & 0.764 & 0.571 & 0.310 & 0\\
+\end{array}
+\]
+Reverse: $u_{10,1}=0$, $u_{91}=0.813\times0.382=0.310$, $u_{81}=(0.310+1.186)\times0.382=0.571$, \dots, $u_{11}=(0.572+0.360)\times0.333=0.310$.
+
+\subsection{Hyperbolic Equations: the Wave Equation}
+
+\subsubsection{The Scheme}
+
+\textbf{Vibrating string:} $\frac{\partial^2u}{\partial t^2}=a^2\frac{\partial^2u}{\partial x^2}$, $u(x,0)=f(x)$, $u_t(x,0)=\Phi(x)$, $u(0,t)=\varphi(t)$, $u(s,t)=\psi(t)$; $\tau=at$ gives $a=1$. Central differences in both variables:
+\[
+\frac{u_{i,j+1}-2u_{ij}+u_{i,j-1}}{l^2}=\frac{u_{i+1,j}-2u_{ij}+u_{i-1,j}}{h^2},
+\]
+and with $\alpha=\frac lh$:
+\[
+\boxed{\,u_{i,j+1}=2u_{ij}-u_{i,j-1}+\alpha^2\big(u_{i+1,j}-2u_{ij}+u_{i-1,j}\big)\,}\qquad(\text{stable for }\alpha\le1).
+\]
+For $\alpha=1$: $u_{i,j+1}=u_{i+1,j}+u_{i-1,j}-u_{i,j-1}$. Error estimate:
+\[
+\abs{u-\bar u}\le\frac{h^2}{12}\big[(M_4h+2M_3)T+T^2M_4\big],\qquad M_k=\max\{\abs{\partial^ku/\partial t^k},\abs{\partial^ku/\partial x^k}\}.
+\]
+\callout{$\alpha\le1$ is the Courant--Friedrichs--Lewy (CFL) condition: in one time step the numerical domain of dependence must contain the physical one (signals travel at speed 1).}
+
+\subsubsection{The Two Starting Layers}
+
+The scheme needs layers $j=0$ and $j=1$:
+\begin{enumerate}
+    \item \textbf{Forward difference} $\frac{u_{i1}-u_{i0}}l=\Phi_i$: $u_{i0}=f_i$, $u_{i1}=f_i+l\Phi_i$; error $\le\frac{l^2}2M_2$.
+    \item \textbf{Central difference} $\frac{u_{i1}-u_{i,-1}}{2l}=\Phi_i$ with a fictitious layer $j=-1$; for $\alpha=1$ eliminating $u_{i,-1}$ via the scheme at $j=0$:
+    \[
+    u_{i0}=f_i,\qquad u_{i1}=\tfrac12\big(f_{i+1}+f_{i-1}\big)+l\Phi_i;\qquad\text{error}\le\frac{h^4}{12}M_4+\frac{h^3}6M_3 .
+    \]
+    \item \textbf{Taylor} (if $f''$ exists), using $u_{tt}=u_{xx}=f''$:
+    \[
+    u_{i1}\approx f_i+l\Phi_i+\frac{l^2}2f_i'';\qquad\text{error }\mathcal O(l^3).
+    \]
+\end{enumerate}
+
+\subsubsection{Example}
+
+$u_{tt}=u_{xx}$, $u(x,0)=0.2x(1-x)\sin\pi x$, $u_t(x,0)=0$, $u(0,t)=u(1,t)=0$; square net $h=l=0.05$ ($\alpha=1$), second starting method: $u_{i0}=f_i$, $u_{i1}=\frac12(f_{i+1}+f_{i-1})$. Then
+\[
+u_{12}=u_{21}+u_{01}-u_{10}=0.0065+0-0.0015=0.0050,\quad u_{22}=0.0122+0.0028-0.0056=0.0094,\ \dots
+\]
+\[
+\begin{array}{c|cccccc}
+t\backslash x & 0.05 & 0.10 & 0.20 & 0.30 & 0.40 & 0.50\\ \hline
+0 & 0.0015 & 0.0056 & 0.0188 & 0.0340 & 0.0457 & 0.0500\\
+0.05 & 0.0028 & 0.0065 & 0.0190 & 0.0335 & 0.0447 & 0.0489\\
+0.10 & 0.0050 & 0.0094 & 0.0198 & 0.0322 & 0.0419 & 0.0456\\
+0.25 & 0.0076 & 0.0144 & 0.0236 & 0.0251 & 0.0260 & 0.0265\\
+0.40 & 0.0042 & 0.0079 & 0.0133 & 0.0140 & 0.0092 & 0.0054\\
+0.50 & -0.0001 & -0.0001 & -0.0002 & -0.0002 & -0.0002 & -0.0002\\ \hline
+\text{exact }(t=0.5) & 0 & 0 & 0 & 0 & 0 & 0\\
+\end{array}
+\]
+\callout{With $\alpha=1$ the scheme is exact for d'Alembert's solution $u=\frac12[F(x+t)+F(x-t)]$ ($F$ the odd periodic extension of $f$); at $t=0.5$ this vanishes for this $f$. The $\pm0.0002$ in the table is pure rounding from four-decimal arithmetic.}
+
+\subsection{Integral Equations}
+
+\subsubsection{Fredholm Equations: Method of Finite Sums}
+
+\textbf{First kind:} $\int_a^bK(x,s)y(s)\,ds=f(x)$. \textbf{Second kind:} $y(x)-\lambda\int_a^bK(x,s)y(s)\,ds=f(x)$.
+
+Replace the integral by a quadrature formula $\int_a^bF(x)\,dx\approx\sum_jA_jF(x_j)$ (nodes $x_j\in[a,b]$, weights $A_j$ independent of $F$) and put $x=x_i$:
+\[
+\sum_{j=1}^nA_jK_{ij}y_j=f_i\ (\text{1st kind}),\qquad
+y_i-\lambda\sum_{j=1}^nA_jK_{ij}y_j=f_i\ (\text{2nd kind}),\qquad K_{ij}=K(x_i,x_j),\ y_j=y(x_j),\ f_i=f(x_i).
+\]
+Solve the linear system. For the second kind the solution between nodes follows from the equation itself (\textbf{Nyström interpolation}):
+\[
+y(x)=f(x)+\lambda\sum_{j=1}^nA_jK(x,x_j)y_j ;
+\]
+for the first kind, interpolate the table.
+
+Weights: \textbf{trapezoidal} $A_0=A_n=\frac h2$, $A_j=h$; \textbf{Simpson} ($n=2m$) $A_0=A_{2m}=\frac h3$, odd $\frac{4h}3$, even $\frac{2h}3$; \textbf{Gauss} $A_j=(b-a)A_j^{(n)}$, $x_j=a+(b-a)\xi_j^{(n)}$ with the Gauss data for $(0,1)$.
+
+\textbf{Example.} $y(x)+\int_0^1xe^{xs}y(s)\,ds=e^x$ by Simpson, $m=1$: $h=\frac12$, $A_0=A_2=\frac16$, $A_1=\frac23$, nodes $0,\ 0.5,\ 1$:
+\[
+y(x)+\frac16\big[x\,y_0+4xe^{0.5x}y_1+xe^{x}y_2\big]=e^x .
+\]
+At $x=0,\ 0.5,\ 1$:
+\[
+y_0=1,\qquad1.4280y_1+0.1374y_2=1.5654,\qquad1.0991y_1+1.4530y_2=2.5516,
+\]
+so $y_1=1.0000$, $y_2=0.9996$ (exact $y\equiv1$), and
+\[
+y(x)\approx e^x-\frac x6\big(1+4.000e^{x/2}+0.9996e^x\big).
+\]
+
+\subsubsection{Volterra Equations of the Second Kind}
+
+\[
+y(x)-\lambda\int_a^xK(x,s)y(s)\,ds=f(x).
+\]
+If $K$ is continuous on $a\le s\le x\le b$ and $f$ on $[a,b]$, the solution exists and is unique for every $\lambda$. With a Newton--Cotes rule on $[x_0,x_i]$:
+\[
+y_i-\lambda\sum_{j=0}^iA_j^{(i)}K_{ij}y_j=f_i\qquad(i=0,1,\dots,n),
+\]
+a \textbf{triangular} system, solved step by step:
+\[
+y_i=\frac{f_i+\lambda\sum_{j<i}A_j^{(i)}K_{ij}y_j}{1-\lambda A_i^{(i)}K_{ii}} .
+\]
+
+\textbf{Example.} $y(x)-\int_0^xe^{-(x+s)}y(s)\,ds=\frac12\big(e^{-x}+e^{-3x}\big)$, trapezoidal rule, $h=0.2$ on $[0,1]$ ($A_0^{(i)}=A_i^{(i)}=\frac h2$, $A_j^{(i)}=h$):
+\[
+y_0=f_0=1,\qquad y_1=\Big(f_1+\tfrac h2K_{10}y_0\Big)\Big(1-\tfrac h2K_{11}\Big)^{-1}=0.8206,
+\]
+\[
+y_2=\Big(f_2+\tfrac h2K_{20}y_0+hK_{21}y_1\Big)\Big(1-\tfrac h2K_{22}\Big)^{-1}=0.6731,
+\]
+and so on: $y_3=0.5518$, $y_4=0.4522$, $y_5=0.3705$. The exact solution is $y=e^{-x}$: $0.8187$, $0.6703$, $0.5488$, $0.4493$, $0.3679$.
+\callout{The kernel is $K(x,s)=e^{-(x+s)}$ (the slides' table has $K_{11}=e^{-0.4}=0.67032$); with it $\int_0^xe^{-(x+s)}e^{-s}ds=\frac12(e^{-x}-e^{-3x})$, which is how the right-hand side was built.}
+
+\subsubsection{Replacing the Kernel by a Degenerate One}
+
+A kernel is \textbf{degenerate} if $K(x,s)=\sum_{j=1}^n\alpha_j(x)\beta_j(s)$ with linearly independent $\alpha_j$, $\beta_j$. A Fredholm equation of the second kind with a degenerate kernel can be solved \emph{exactly}: the solution has the form
+\[
+y(x)=f(x)+\lambda\sum_{i=1}^nc_i\alpha_i(x),\qquad c_i=\int_a^b\beta_i(s)y(s)\,ds .
+\]
+Substituting,
+\[
+c_i-\lambda\sum_{j=1}^nA_{ij}c_j=f_i,\qquad f_i=\int_a^b\beta_if\,ds,\quad A_{ij}=\int_a^b\beta_i\alpha_j\,ds .
+\]
+For a general kernel, approximate it by a degenerate one: a partial sum of its Taylor or Fourier series.
+
+\textbf{Example.} $y(x)-\int_0^1\sinh(xs)\,y(s)\,ds=1-x^2$. With $\sinh xs\approx xs+\frac{(xs)^3}{3!}+\frac{(xs)^5}{5!}$: $\alpha_1=x$, $\alpha_2=x^3$, $\alpha_3=x^5$, $\beta_1=s$, $\beta_2=\frac{s^3}{6}$, $\beta_3=\frac{s^5}{120}$, and $y=1-x^2+c_1x+c_2x^3+c_3x^5$.
+\[
+f_1=\tfrac14,\ f_2=\tfrac1{72},\ f_3=\tfrac1{2880};\qquad
+A=\begin{bmatrix}\frac13&\frac15&\frac17\\[2pt]\frac1{30}&\frac1{42}&\frac1{54}\\[2pt]\frac1{840}&\frac1{1080}&\frac1{1320}\end{bmatrix},
+\]
+\[
+c_1=\tfrac13c_1+\tfrac15c_2+\tfrac17c_3+\tfrac14,\quad
+c_2=\tfrac1{30}c_1+\tfrac1{42}c_2+\tfrac1{54}c_3+\tfrac1{72},\quad
+c_3=\tfrac1{840}c_1+\tfrac1{1080}c_2+\tfrac1{1320}c_3+\tfrac1{2880}.
+\]
+Iteration gives $c_1=0.3834$, $c_2=0.0273$, $c_3=0.0008$:
+\[
+y(x)\approx1-x^2+0.3834x+0.0273x^3+0.0008x^5 .
+\]
+
+\subsection{Homework (PDEs and Integral Equations)}
+
+\textbf{A. PDEs.}
+\begin{enumerate}
+    \item \emph{Dirichlet, Liebmann.} $\Delta u=0$ in the unit square, $u=100$ on $y=1$, $0$ elsewhere, $h=\frac13$. (a) Write and solve exactly the four equations for $u_{11},u_{21},u_{12},u_{22}$ (use symmetry). (b) From zero, iterate Liebmann until two values differ by less than $0.1$; how many sweeps?
+    \item \emph{Heat equation.} $u_t=u_{xx}$, $u(x,0)=\sin\pi x$, $u(0,t)=u(1,t)=0$, $h=0.25$. (a) Explicit $\sigma=\frac16$, two layers, compare with $e^{-\pi^2t}\sin\pi x$. (b) Implicit $\sigma=1$ with the sweep, one layer; explain the larger error. (c) Why not explicit with $\sigma=1$?
+\end{enumerate}
+\textbf{B. Integral equations.}
+\begin{enumerate}[resume]
+    \item \emph{Fredholm.} $y(x)-\frac12\int_0^1\frac{y(s)}{1+x+s}ds=1-\frac12\ln\frac{2+x}{1+x}$. (a) Simpson with nodes $0,0.5,1$; (b) $y(0.25)$, $y(0.75)$ by Nyström interpolation; (c) show $y\equiv1$ is exact and give the errors.
+    \item \emph{Volterra.} $y(x)-\int_0^x(x-s)y(s)\,ds=1$ on $[0,1]$. (a) Differentiate twice: $y''=y$, $y(0)=1$, $y'(0)=0$, so $y=\cosh x$. (b) Trapezoidal rule, $h=0.2$; why is no division needed? (c) Repeat with $h=0.1$; by what factor does the maximum error shrink?
+\end{enumerate}
+
+\textbf{Hints (worked here).} (1a) By symmetry $u_{11}=u_{21}$, $u_{12}=u_{22}$: $u_{12}-3u_{11}=0$, $u_{11}-3u_{12}=-100$, so $u_{11}=u_{21}=12.5$, $u_{12}=u_{22}=37.5$. (2c) $\sigma=1>\frac12$ violates the stability condition: errors are multiplied by $\abs{1-4\sigma}=3$ each step. (4b) $K_{ii}=x_i-x_i=0$, so the diagonal coefficient is $1$. (4c) The trapezoidal error is $\mathcal O(h^2)$, so about $4$.
+
+\subsection{Summary: PDEs and Integral Equations}
+
+\[
+\begin{array}{lll}
+\textbf{Problem} & \textbf{Scheme} & \textbf{Key fact}\\ \hline
+\text{Laplace/Poisson} & u_{ik}=\frac14\sum\text{neighbours}-\frac{h^2}4f_{ik} & \text{solve by Gauss or Liebmann; }\abs R\le\frac{h^2}6M_4\\
+\text{Heat (explicit)} & u_{i,j+1}=(1-2\sigma)u_{ij}+\sigma(u_{i\pm1,j}) & \text{stable iff }\sigma\le\frac12;\ \sigma=\frac16\text{ gives }\mathcal O(h^4)\\
+\text{Heat (implicit)} & \text{tridiagonal per layer (sweep)} & \text{always stable}\\
+\text{Wave} & u_{i,j+1}=2u_{ij}-u_{i,j-1}+\alpha^2\delta_x^2u & \text{stable iff }\alpha=\frac lh\le1\\
+\text{Fredholm} & y_i-\lambda\sum A_jK_{ij}y_j=f_i & \text{full linear system}\\
+\text{Volterra} & y_i-\lambda\sum_{j\le i}A_j^{(i)}K_{ij}y_j=f_i & \text{triangular, step by step}\\
+\text{Degenerate kernel} & c_i-\lambda\sum A_{ij}c_j=f_i & \text{exact for degenerate }K\\
+\end{array}
+\]
+
 \end{document}
